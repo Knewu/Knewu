@@ -484,6 +484,36 @@ function enneaGroup(people, rnd){
   const out = {}; Object.keys(team).forEach(pid => out[pid] = team[pid] + 1);
   return {teams: out, scouted};
 }
+
+// ── 화면 꺼짐 방지: 탭할 때마다, 다른 앱 갔다 돌아올 때마다 다시 요청
+let __wake = null, __wakeWanted = false, __wakeBusy = false;
+async function keepAwake(){
+  __wakeWanted = true;
+  if (__wake || __wakeBusy || !('wakeLock' in navigator) || document.visibilityState !== 'visible') return;
+  __wakeBusy = true;
+  try { __wake = await navigator.wakeLock.request('screen'); __wake.addEventListener('release', () => { __wake = null; }); }
+  catch(e){ __wake = null; }
+  __wakeBusy = false;
+}
+if (typeof document !== 'undefined'){
+  document.addEventListener('pointerdown', keepAwake, {capture:true, passive:true});
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && __wakeWanted) keepAwake(); });
+}
+
+// ── 무궁화 신호: 시작할 때 신호 시간표를 만들어 두고 각 폰이 시계로 계산 (사회자 기기가 꺼져도 계속 바뀜)
+function makeMugSched(from, firstLight, until, rnd){
+  rnd = rnd || Math.random;
+  let t = from, l = firstLight === 'red' ? 'red' : 'green';
+  const a = [{t: Math.round(t), l}];
+  while (t < until){ t += l === 'green' ? 1800 + rnd() * 2700 : 1500 + rnd() * 1500; l = l === 'green' ? 'red' : 'green'; a.push({t: Math.round(t), l}); }
+  return a;
+}
+function mugLight(st, t){
+  if (st.manual) return {light: st.light === 'red' ? 'red' : 'green', at: Number(st.lightAt) || st.startAt || 0};
+  let cur = {light: 'green', at: st.startAt || 0};
+  for (const x of asList(st.sched)){ if (!x) continue; if (x.t <= t) cur = {light: x.l === 'red' ? 'red' : 'green', at: x.t}; else break; }
+  return cur;
+}
 // ===== 공통 끝 =====
 
 const R = p => ref(db, ROOT + '/' + p);
@@ -595,7 +625,7 @@ function tick(){
       <span style="flex:1;font-weight:700" class="${r.kind==='clash'?'strike':''}">${r.pids.map(p => esc(playerName(players,p))).join(' · ')}</span></div>`).join('');
   }
   if (ST.game === 'mugung' && $('bSign')){
-    const red = ST.light === 'red', pre = t < ST.startAt;
+    const red = mugLight(ST, t).light === 'red', pre = t < ST.startAt;
     $('bSign').textContent = pre ? Math.ceil((ST.startAt - t)/1000) : (red ? '멈춰!' : '무궁화 꽃이 피었습니다');
     if (!pre) stage.style.background = red ? '#A8231C' : '#1E7A4C';
     const rows = rankMugung(ST.alive || [], play, ST.goal);

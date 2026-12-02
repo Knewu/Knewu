@@ -524,6 +524,36 @@ function enneaGroup(people, rnd){
   const out = {}; Object.keys(team).forEach(pid => out[pid] = team[pid] + 1);
   return {teams: out, scouted};
 }
+
+// ── 화면 꺼짐 방지: 탭할 때마다, 다른 앱 갔다 돌아올 때마다 다시 요청
+let __wake = null, __wakeWanted = false, __wakeBusy = false;
+async function keepAwake(){
+  __wakeWanted = true;
+  if (__wake || __wakeBusy || !('wakeLock' in navigator) || document.visibilityState !== 'visible') return;
+  __wakeBusy = true;
+  try { __wake = await navigator.wakeLock.request('screen'); __wake.addEventListener('release', () => { __wake = null; }); }
+  catch(e){ __wake = null; }
+  __wakeBusy = false;
+}
+if (typeof document !== 'undefined'){
+  document.addEventListener('pointerdown', keepAwake, {capture:true, passive:true});
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && __wakeWanted) keepAwake(); });
+}
+
+// ── 무궁화 신호: 시작할 때 신호 시간표를 만들어 두고 각 폰이 시계로 계산 (사회자 기기가 꺼져도 계속 바뀜)
+function makeMugSched(from, firstLight, until, rnd){
+  rnd = rnd || Math.random;
+  let t = from, l = firstLight === 'red' ? 'red' : 'green';
+  const a = [{t: Math.round(t), l}];
+  while (t < until){ t += l === 'green' ? 1800 + rnd() * 2700 : 1500 + rnd() * 1500; l = l === 'green' ? 'red' : 'green'; a.push({t: Math.round(t), l}); }
+  return a;
+}
+function mugLight(st, t){
+  if (st.manual) return {light: st.light === 'red' ? 'red' : 'green', at: Number(st.lightAt) || st.startAt || 0};
+  let cur = {light: 'green', at: st.startAt || 0};
+  for (const x of asList(st.sched)){ if (!x) continue; if (x.t <= t) cur = {light: x.l === 'red' ? 'red' : 'green', at: x.t}; else break; }
+  return cur;
+}
 // ===== 공통 끝 =====
 
 const R = p => ref(db, ROOT + '/' + p);
@@ -535,7 +565,7 @@ let play = {}, playKey = '', playUnsub = null, playLoaded = false;
 let screenKey = '';
 let L = newLocal('');
 
-function newLocal(round){ return {round, taps:0, dirty:false, p:0, out:false, fin:false, pressed:false, redSeenAt:0, restored:false, lastMiss:null, holdStart:0, t10:null, chick:0, pick:null, pickQ:null, en:null}; }
+function newLocal(round){ return {round, taps:0, dirty:false, p:0, out:false, fin:false, pressed:false, redSeenAt:0, restored:false, lastMiss:null, holdStart:0, t10:null, chick:0, pick:null, pickQ:null, en:null, light:null, lightAt:null}; }
 const now = () => Date.now() + offset;
 const me = () => (players && PID && players[PID]) || null;
 const myTeam = () => { const m = me(); return m ? Number(m.team)||0 : 0; };
@@ -574,10 +604,6 @@ function onStateChange(prev){
     }
   }
   if (L.round !== round) L = newLocal(round);
-  if (g === 'mugung' && ST.light === 'red' && (prev.light !== 'red' || prev.lightAt !== ST.lightAt)){
-    L.redSeenAt = performance.now();
-    try { navigator.vibrate && navigator.vibrate(120); } catch(e){}
-  }
 }
 
 // 새로고침해도 내 기록 이어가기
@@ -674,6 +700,8 @@ function bindScreen(){
   const jb = $('joinBtn');
   if (jb){
     jb.onclick = join;
+    $('reclaimBtn').onclick = reclaim;
+    $('nameIn').oninput = () => { dupPid = null; $('reclaimBtn').style.display = 'none'; };
     $('nameIn').onkeydown = e => { if (e.key === 'Enter') join(); };
   }
   const tb = $('tapBtn');
@@ -702,7 +730,15 @@ function joinView(){
     <input class="field" id="nameIn" maxlength="10" placeholder="이름 (예: 홍길동)" autocomplete="off">
     <div class="err" id="joinMsg"></div>
     <button class="btn" id="joinBtn">입장하기</button>
+    <button class="btn" id="reclaimBtn" style="display:none;background:var(--gold)">내가 맞아요 · 이어서 들어가기</button>
   </div>`;
+}
+let dupPid = null;
+function reclaim(){
+  if (!dupPid || !players || !players[dupPid]) return;
+  PID = dupPid; localStorage.setItem('ws26_pid', PID);
+  L = newLocal(ST.round || ''); if (playLoaded) restoreLocal();
+  screenKey = ''; render();
 }
 async function join(){
   const v = ($('nameIn').value || '').trim();
@@ -711,8 +747,11 @@ async function join(){
   b.disabled = true; b.textContent = '입장 중…';
   try{
     const cur = (await get(R('players'))).val() || {};
-    if (Object.values(cur).some(p => p && p.name === v)){
-      msg.textContent = '같은 이름이 이미 있어요. 뒤에 지부나 이니셜을 붙여 주세요 (예: ' + v + 'B)';
+    const dup = Object.keys(cur).find(k => cur[k] && cur[k].name === v);
+    if (dup){
+      dupPid = dup;
+      msg.textContent = '같은 이름이 이미 들어와 있어요. 카톡이나 다른 브라우저로 먼저 들어온 본인이면 아래 버튼을, 다른 사람이면 이름 뒤에 지부나 이니셜을 붙여 주세요 (예: ' + v + 'B)';
+      $('reclaimBtn').style.display = '';
       b.disabled = false; b.textContent = '입장하기'; return;
     }
     const pid = 'p' + Math.random().toString(36).slice(2, 10);
@@ -875,10 +914,19 @@ function mugungView(){
     </div>
     <div class="muted center" id="mInfo"></div>`;
 }
+// 신호는 각자 폰 시계로 계산. 빨간불로 바뀐 걸 처음 본 순간부터 봐주는 시간을 잼
+function syncLight(){
+  const ml = mugLight(ST, now());
+  if (ml.at !== L.lightAt || ml.light !== L.light){
+    L.lightAt = ml.at; L.light = ml.light;
+    if (ml.light === 'red'){ L.redSeenAt = performance.now(); try { navigator.vibrate && navigator.vibrate(120); } catch(e){} }
+  }
+  return ml.light;
+}
 function onMugungTap(e){
   e.preventDefault();
   if (!isLive() || now() < ST.startAt || L.out || L.fin || !inAlive()) return;
-  if (ST.light === 'green'){
+  if (syncLight() === 'green'){
     L.p++;
     if (L.p >= ST.goal){
       L.fin = true; L.dirty = false;
@@ -896,14 +944,15 @@ function onMugungTap(e){
 }
 function tickMugung(){
   const started = isLive() && now() >= (ST.startAt||0);
-  document.body.className = started && !L.out && !L.fin && inAlive() ? (ST.light === 'red' ? 'red' : 'green') : '';
+  const light = syncLight();
+  document.body.className = started && !L.out && !L.fin && inAlive() ? (light === 'red' ? 'red' : 'green') : '';
   const goal = ST.goal || 50;
   const rows = rankMugung(ST.alive||[], play, goal);
   const fin = $('mFill');
   if (fin){
     fin.style.width = Math.min(100, L.p / goal * 100).toFixed(1) + '%';
     $('mPct').textContent = L.p + ' / ' + goal;
-    const red = ST.light === 'red';
+    const red = light === 'red';
     $('mSign').innerHTML = !started ? '준비' : (red ? '멈춰!' : '무궁화 꽃이<br>피었습니다');
     $('mBtn').textContent = red ? '누르면 탈락' : '연타!';
     $('mInfo').textContent = '생존 ' + rows.filter(r=>!r.out).length + '명 · 골인 ' + rows.filter(r=>r.fin!=null).length + '명';

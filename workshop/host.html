@@ -516,6 +516,36 @@ function enneaGroup(people, rnd){
   const out = {}; Object.keys(team).forEach(pid => out[pid] = team[pid] + 1);
   return {teams: out, scouted};
 }
+
+// ── 화면 꺼짐 방지: 탭할 때마다, 다른 앱 갔다 돌아올 때마다 다시 요청
+let __wake = null, __wakeWanted = false, __wakeBusy = false;
+async function keepAwake(){
+  __wakeWanted = true;
+  if (__wake || __wakeBusy || !('wakeLock' in navigator) || document.visibilityState !== 'visible') return;
+  __wakeBusy = true;
+  try { __wake = await navigator.wakeLock.request('screen'); __wake.addEventListener('release', () => { __wake = null; }); }
+  catch(e){ __wake = null; }
+  __wakeBusy = false;
+}
+if (typeof document !== 'undefined'){
+  document.addEventListener('pointerdown', keepAwake, {capture:true, passive:true});
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && __wakeWanted) keepAwake(); });
+}
+
+// ── 무궁화 신호: 시작할 때 신호 시간표를 만들어 두고 각 폰이 시계로 계산 (사회자 기기가 꺼져도 계속 바뀜)
+function makeMugSched(from, firstLight, until, rnd){
+  rnd = rnd || Math.random;
+  let t = from, l = firstLight === 'red' ? 'red' : 'green';
+  const a = [{t: Math.round(t), l}];
+  while (t < until){ t += l === 'green' ? 1800 + rnd() * 2700 : 1500 + rnd() * 1500; l = l === 'green' ? 'red' : 'green'; a.push({t: Math.round(t), l}); }
+  return a;
+}
+function mugLight(st, t){
+  if (st.manual) return {light: st.light === 'red' ? 'red' : 'green', at: Number(st.lightAt) || st.startAt || 0};
+  let cur = {light: 'green', at: st.startAt || 0};
+  for (const x of asList(st.sched)){ if (!x) continue; if (x.t <= t) cur = {light: x.l === 'red' ? 'red' : 'green', at: x.t}; else break; }
+  return cur;
+}
 // ===== 공통 끝 =====
 
 // 비밀번호는 해시로만 들어 있어요 (바꾸려면 새 비밀번호의 SHA-256 값으로 교체)
@@ -529,8 +559,8 @@ const rand = (a,b) => a + Math.random()*(b-a);
 let players = {}, cfg = {}, scores = {}, ST = {game:'lobby'}, offset = 0;
 let play = {}, playKey = '', playUnsub = null;
 let TAB = 'run', screenKey = '', finalizing = false;
-let pts = {tug:3, nunchi:1};
-let mugGoal = 50, autoLight = true, lightTimer = null;
+let pts = {tug:2, nunchi:1};
+let mugGoal = 50;
 
 // ── 비밀번호
 async function sha256(s){
@@ -555,7 +585,6 @@ function openConsole(){
     document.querySelectorAll('.tabs button').forEach(x => x.classList.toggle('on', x === b));
     screenKey = ''; render();
   });
-  document.addEventListener('click', keepAwake, {once:true});
   onValue(ref(db, '.info/serverTimeOffset'), s => { offset = s.val() || 0; });
   onValue(R('players'), s => { players = s.val() || {}; render(); });
   onValue(R('config'), s => { cfg = s.val() || {}; render(); });
@@ -563,7 +592,6 @@ function openConsole(){
   onValue(R('state'), s => { ST = normState(s.val()); finalizing = false; syncPlay(); render(); });
   setInterval(tick, 150);
 }
-async function keepAwake(){ try { if (navigator.wakeLock) await navigator.wakeLock.request('screen'); } catch(e){} }
 
 function syncPlay(){
   const g = ST.game, r = ST.round || '';
@@ -578,7 +606,7 @@ function syncPlay(){
 const setState = s => set(R('state'), s);
 const newRound = () => 'r' + Date.now().toString(36);
 function openGame(g){ setState({game: g, phase: 'setup'}); }
-function toLobby(){ clearLight(); setState({game: 'lobby'}); }
+function toLobby(){ setState({game: 'lobby'}); }
 
 // ── 화면
 function render(){
@@ -592,7 +620,6 @@ function render(){
     $('main').innerHTML = build();
     bind();
   }
-  ensureLightDriver();
   tick();
 }
 function keyNow(){
@@ -600,7 +627,7 @@ function keyNow(){
   if (TAB === 'score') return 'score|' + JSON.stringify([players, cfg, scores]);
   const g = ST.game || 'lobby';
   if (g === 'lobby') return 'menu|' + JSON.stringify(cfg.teamCount||3);
-  return ['run', g, ST.phase, ST.round, JSON.stringify(ST.result||null), JSON.stringify([players, cfg]), JSON.stringify(pts), mugGoal, autoLight,
+  return ['run', g, ST.phase, ST.round, JSON.stringify(ST.result||null), JSON.stringify([players, cfg]), JSON.stringify(pts), mugGoal, !!ST.manual,
     enMode, pianoLen, drawTeam, drawWord, drawSecs, bombSecs, minorIdx, ST.q ? ST.q.n + ':' + !!ST.q.closed : '-', asList(ST.alive).length].join('|');
 }
 function build(){
@@ -652,7 +679,12 @@ async function act(a, d){
     case 'mugGoal': mugGoal = Number(d.v); render(); break;
     case 'mugStart': startMugung(); break;
     case 'mugEnd': finalizeMugung(); break;
-    case 'mugAuto': autoLight = !autoLight; clearLight(); render(); break;
+    case 'mugAuto': {
+      const cur = mugLight(ST, now());
+      if (ST.manual) update(R('state'), {manual: false, sched: makeMugSched(now(), cur.light, Math.max(now() + 5000, ST.startAt + 125000))});
+      else update(R('state'), {manual: true, light: cur.light, lightAt: now()});
+      break;
+    }
     case 'mugLight': update(R('state'), {light: d.v, lightAt: now()}); break;
     case 'teamCount': setTeamCount(Number(d.v)); break;
     case 'shuffle': shuffleTeams(); break;
@@ -664,8 +696,7 @@ async function act(a, d){
     case 'resetScores': if (confirm('팀·개인 점수를 전부 0으로 할까요?')) remove(R('scores')); break;
     case 'resetAll':
       if (confirm('참가자·점수·게임 기록을 전부 지울까요? (리허설 끝나고 본 행사 전에 한 번)')){
-        clearLight();
-        await update(ref(db, ROOT), {players: null, scores: null, play: null, log: null, state: {game:'lobby'}});
+        await update(ref(db, ROOT), {players: null, scores: null, play: null, log: null, 'config/drawDone': null, state: {game:'lobby'}});
       }
       break;
     case 'copy': copyText(d.url); break;
@@ -680,6 +711,7 @@ async function act(a, d){
     case 'drawWord': pickWord(); render(); break;
     case 'drawSecs': drawSecs = Number(d.v); render(); break;
     case 'drawStart': startDraw(); break;
+    case 'drawReset': remove(R('config/drawDone')); break;
     case 'drawEnd': finalizeDraw(null); break;
     case 'bombSecs': bombSecs = Number(d.v); render(); break;
     case 'bombStart': startBomb(); break;
@@ -794,8 +826,8 @@ function nunchiPanel(){
     const r = ST.result || {};
     return `<div class="card"><div class="sec-t">생존 ${(r.survivors||[]).length}명</div><div style="font-weight:700">${(r.survivorNames||[]).map(esc).join(' · ')||'없음'}</div></div>
       <div class="card"><div class="sec-t">탈락 ${(r.losers||[]).length}명</div><div class="muted">${(r.loserNames||[]).map(esc).join(' · ')||'없음'}</div></div>
-      ${stepper('nunchi', '생존자 1명당 (개인 + 그 팀)')}
-      ${(r.survivors||[]).length ? applyBtn('점수 반영: 생존자 ' + (r.survivors||[]).length + '명 +' + pts.nunchi) : ''}
+      ${stepper('nunchi', '생존자 1명당 개인 점수')}
+      ${(r.survivors||[]).length ? applyBtn('점수 반영: 생존자 ' + (r.survivors||[]).length + '명 개인 +' + pts.nunchi + ' (팀 점수 없음)') : ''}
       ${startBtn}`;
   }
   return `<div class="card"><div style="font-size:20px;font-weight:900">눈치게임</div>
@@ -821,8 +853,9 @@ function mugungPanel(){
   const n = Object.keys(players).length;
   if (ST.phase === 'live'){
     return `<div class="light" id="mLight">초록불</div>
-      <button class="btn ${autoLight?'':'ghost'}" data-act="mugAuto">${autoLight ? '자동 신호 중 · 누르면 수동으로' : '수동 신호 중 · 누르면 자동으로'}</button>
-      ${autoLight ? '' : `<div class="grid2"><button class="btn" style="background:#3FB66E" data-act="mugLight" data-v="green">초록불</button><button class="btn" style="background:#EF5A5A" data-act="mugLight" data-v="red">빨간불!</button></div>`}
+      <button class="btn ${!ST.manual?'':'ghost'}" data-act="mugAuto">${!ST.manual ? '자동 신호 중 · 누르면 수동으로' : '수동 신호 중 · 누르면 자동으로'}</button>
+      <div class="muted">자동 신호는 참가자 폰이 각자 계산해서, 이 화면이 꺼져도 계속 바뀌어요</div>
+      ${!ST.manual ? '' : `<div class="grid2"><button class="btn" style="background:#3FB66E" data-act="mugLight" data-v="green">초록불</button><button class="btn" style="background:#EF5A5A" data-act="mugLight" data-v="red">빨간불!</button></div>`}
       <div class="card"><div class="gl"><span style="color:var(--gold)">현재 순위</span><span class="muted" id="mInfo"></span></div><div id="mList"></div></div>
       <button class="btn main" data-act="mugEnd">지금 끝내기</button>`;
   }
@@ -844,26 +877,11 @@ function mugungPanel(){
 function startMugung(){
   const alive = Object.keys(players);
   const startAt = now() + COUNTDOWN_MS;
-  clearLight();
-  setState({game:'mugung', phase:'live', round: newRound(), startAt, goal: mugGoal, alive, light:'green', lightAt: startAt});
-}
-function clearLight(){ if (lightTimer){ clearTimeout(lightTimer); lightTimer = null; } }
-function ensureLightDriver(){
-  if (ST.game !== 'mugung' || ST.phase !== 'live' || !autoLight){ clearLight(); return; }
-  if (lightTimer) return;
-  const t = now();
-  const from = Math.max(t, ST.startAt || t);
-  const dur = ST.light === 'red' ? rand(1500, 3000) : rand(1800, 4500);
-  lightTimer = setTimeout(() => {
-    lightTimer = null;
-    if (ST.game !== 'mugung' || ST.phase !== 'live' || !autoLight) return;
-    update(R('state'), {light: ST.light === 'red' ? 'green' : 'red', lightAt: now()});
-  }, (from - t) + dur);
+  setState({game:'mugung', phase:'live', round: newRound(), startAt, goal: mugGoal, alive, manual: false, sched: makeMugSched(startAt, 'green', startAt + 125000)});
 }
 async function finalizeMugung(){
   if (finalizing || ST.phase !== 'live') return; finalizing = true;
   try{
-  clearLight();
   const prog = (await get(R('play/mugung/' + ST.round))).val() || {};
   const rows = rankMugung(ST.alive || [], prog, ST.goal).map(r => ({pid:r.pid, name: playerName(players, r.pid), p:r.p, out:r.out, fin: r.fin!=null, rank: r.rank}));
   await update(R('state'), {phase:'result', result:{kind:'mugung', rows, goal: ST.goal, applied:false}});
@@ -880,12 +898,8 @@ async function applyResult(){
     add('scores/team/' + r.winner, pts.tug);
     text = '줄다리기 ' + teamName(cfg, r.winner) + ' +' + pts.tug;
   } else if (r.kind === 'nunchi'){
-    (r.survivors||[]).forEach(pid => {
-      add('scores/player/' + pid, pts.nunchi);
-      const t = players[pid] && Number(players[pid].team);
-      if (t) add('scores/team/' + t, pts.nunchi);
-    });
-    text = '눈치게임 생존 ' + (r.survivors||[]).length + '명 +' + pts.nunchi;
+    (r.survivors||[]).forEach(pid => add('scores/player/' + pid, pts.nunchi));   // 개인 점수만 (팀 점수 쏠림 방지)
+    text = '눈치게임 생존 ' + (r.survivors||[]).length + '명 개인 +' + pts.nunchi;
   } else if (r.kind === 'mugung'){
     (r.rows||[]).forEach(x => {
       if (!x.rank || x.rank > 3) return;
@@ -1154,11 +1168,15 @@ function tickPianoHost(){
 let drawTeam = 0, drawWord = '', drawSecs = 4;
 const usedWords = new Set();
 function pickWord(){ const pool = DRAW_WORDS.filter(w => !usedWords.has(w)); drawWord = (pool.length ? pool : DRAW_WORDS)[Math.floor(Math.random() * (pool.length || DRAW_WORDS.length))]; }
+function drawDone(){ return (cfg && cfg.drawDone) || {}; }
+function nextDrawTeam(){ const teams = activeTeams(), done = drawDone(); return teams.find(t => !done[t]) || teams[0] || 0; }
 function drawSetup(){
-  const teams = activeTeams();
-  if (!teams.includes(drawTeam)) drawTeam = teams[0] || 0;
+  const teams = activeTeams(), done = drawDone();
+  if (!teams.includes(drawTeam)) drawTeam = nextDrawTeam();
   if (!drawWord) pickWord();
-  return `<div class="sec-t">그릴 팀</div><div class="grid3">${teams.map(t => `<button class="btn ${drawTeam===t?'':'ghost'}" data-act="drawTeam" data-v="${t}" style="${drawTeam===t?'background:'+teamColor(t):''}">${esc(teamName(cfg,t))}</button>`).join('')}</div>
+  const allDone = teams.length && teams.every(t => done[t]);
+  return `<div class="sec-t">그릴 팀 (팀마다 한 번씩)</div><div class="grid3">${teams.map(t => `<button class="btn ${drawTeam===t?'':'ghost'}" data-act="drawTeam" data-v="${t}" style="${drawTeam===t?'background:'+teamColor(t):''}">${esc(teamName(cfg,t))}${done[t] ? '<br><span style="font-size:11px;font-weight:700">그림 완료</span>' : ''}</button>`).join('')}</div>
+    ${allDone ? `<div class="card" style="color:var(--gold);font-weight:700">모든 팀이 한 번씩 그렸어요. 여기서 끝내는 걸 추천해요 <button class="sm" data-act="drawReset" style="margin-left:6px">기록 지우기</button></div>` : ''}
     <div class="card"><div class="gl"><span style="color:var(--gold)">제시어 (그리는 팀만 봐요)</span><button class="sm" data-act="drawWord">다른 단어</button></div>
       <div style="font-size:26px;font-weight:900">${esc(drawWord)}</div>
       <input class="field" data-custom="word" maxlength="15" placeholder="직접 입력하려면 여기에" style="margin-top:8px"></div>
@@ -1188,8 +1206,9 @@ function startDraw(){
   for (let i = mem.length - 1; i > 0; i--){ const j = Math.floor(Math.random() * (i + 1)); const t = mem[i]; mem[i] = mem[j]; mem[j] = t; }
   const startAt = now() + COUNTDOWN_MS;
   usedWords.add(drawWord);
+  set(R('config/drawDone/' + drawTeam), true);
   setState({game:'draw', phase:'live', round: newRound(), team: drawTeam, word: drawWord, order: mem, secs: drawSecs, startAt, guessEnd: startAt + mem.length * drawSecs * 1000 + 20000});
-  const teams = activeTeams(); drawTeam = teams[(teams.indexOf(drawTeam) + 1) % teams.length] || drawTeam; pickWord();
+  const teams = activeTeams(), done = Object.assign({}, drawDone(), {[drawTeam]: true}); drawTeam = teams.find(t => !done[t]) || drawTeam; pickWord();
 }
 async function finalizeDraw(correct){
   if (finalizing || ST.phase !== 'live') return; finalizing = true;
@@ -1432,7 +1451,7 @@ function tick(){
   }
   if (ST.game === 'mugung'){
     const el = $('mLight'); if (!el) return;
-    const red = ST.light === 'red';
+    const red = mugLight(ST, t).light === 'red';
     el.textContent = t < ST.startAt ? '준비' : (red ? '빨간불' : '초록불');
     el.style.background = t < ST.startAt ? 'var(--line)' : (red ? '#A8231C' : '#1E7A4C');
     const rows = rankMugung(ST.alive || [], play, ST.goal);
