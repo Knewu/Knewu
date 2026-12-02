@@ -76,7 +76,7 @@ const NUNCHI_WINDOW = 300;   // ms 안에 같이 누르면 동시
 const MUGUNG_GRACE = 250;    // 빨간불 받은 직후 봐주는 시간(ms)
 const TUG_SECONDS = 10;
 const COUNTDOWN_MS = 3500;
-const GAME_TITLES = {lobby:'대기', room:'방 뽑기', tug:'폰 줄다리기', nunchi:'눈치게임', mugung:'무궁화 꽃이 피었습니다',
+const GAME_TITLES = {lobby:'대기', room:'랜덤 숙소 배정', tug:'폰 줄다리기', nunchi:'눈치게임', mugung:'무궁화 꽃이 피었습니다',
   ennea:'에니어그램 팀 짜기', piano:'인간 피아노', draw:'릴레이 캐치마인드', bomb:'폭탄 해체', t10:'10초 맞히기', minor:'소수파 생존', chicken:'치킨 버튼'};
 const PLAY_GAMES = ['ennea','tug','nunchi','mugung','piano','draw','bomb','t10','minor','chicken'];
 
@@ -812,6 +812,9 @@ const PK = (() => {
 .pk-cab{border-radius:18px;padding:7px;background:#0C1320;box-shadow:0 8px 20px rgba(0,0,0,.35)}
 .pk-cab canvas{display:block;width:100%;border-radius:12px;touch-action:none}
 .pk-ctl{display:flex;gap:10px;align-items:stretch}
+.pk-go{width:100%;min-height:64px;border-radius:12px;border:none;background:#B8341B;color:#fff;font-size:19px;font-weight:900;font-family:inherit;box-shadow:0 4px 10px rgba(184,52,27,.3)}
+.pk-go:active{transform:translateY(1px)}
+.pk-go:disabled{background:#C9CCD3;box-shadow:none}
 .pk-msg{border:1px solid #E5E1D8;flex:1;border-radius:12px;background:#fff;color:#1A2332;padding:10px 14px;font-size:15px;line-height:1.45;font-weight:700;display:flex;align-items:center}
 .pk-plunger{border:1px solid #E5E1D8;width:86px;flex:none;border-radius:12px;background:#fff;position:relative;height:132px;touch-action:none;cursor:grab}
 .pk-slot{position:absolute;left:50%;top:10px;bottom:10px;width:10px;margin-left:-5px;border-radius:6px;background:#E5E1D8}

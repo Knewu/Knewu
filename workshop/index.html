@@ -148,7 +148,7 @@ const NUNCHI_WINDOW = 300;   // ms 안에 같이 누르면 동시
 const MUGUNG_GRACE = 250;    // 빨간불 받은 직후 봐주는 시간(ms)
 const TUG_SECONDS = 10;
 const COUNTDOWN_MS = 3500;
-const GAME_TITLES = {lobby:'대기', room:'방 뽑기', tug:'폰 줄다리기', nunchi:'눈치게임', mugung:'무궁화 꽃이 피었습니다',
+const GAME_TITLES = {lobby:'대기', room:'랜덤 숙소 배정', tug:'폰 줄다리기', nunchi:'눈치게임', mugung:'무궁화 꽃이 피었습니다',
   ennea:'에니어그램 팀 짜기', piano:'인간 피아노', draw:'릴레이 캐치마인드', bomb:'폭탄 해체', t10:'10초 맞히기', minor:'소수파 생존', chicken:'치킨 버튼'};
 const PLAY_GAMES = ['ennea','tug','nunchi','mugung','piano','draw','bomb','t10','minor','chicken'];
 
@@ -884,6 +884,9 @@ const PK = (() => {
 .pk-cab{border-radius:18px;padding:7px;background:#0C1320;box-shadow:0 8px 20px rgba(0,0,0,.35)}
 .pk-cab canvas{display:block;width:100%;border-radius:12px;touch-action:none}
 .pk-ctl{display:flex;gap:10px;align-items:stretch}
+.pk-go{width:100%;min-height:64px;border-radius:12px;border:none;background:#B8341B;color:#fff;font-size:19px;font-weight:900;font-family:inherit;box-shadow:0 4px 10px rgba(184,52,27,.3)}
+.pk-go:active{transform:translateY(1px)}
+.pk-go:disabled{background:#C9CCD3;box-shadow:none}
 .pk-msg{border:1px solid #E5E1D8;flex:1;border-radius:12px;background:#fff;color:#1A2332;padding:10px 14px;font-size:15px;line-height:1.45;font-weight:700;display:flex;align-items:center}
 .pk-plunger{border:1px solid #E5E1D8;width:86px;flex:none;border-radius:12px;background:#fff;position:relative;height:132px;touch-action:none;cursor:grab}
 .pk-slot{position:absolute;left:50%;top:10px;bottom:10px;width:10px;margin-left:-5px;border-radius:6px;background:#E5E1D8}
@@ -921,7 +924,7 @@ let PID = localStorage.getItem('ws26_pid') || '';
 let players = null, cfg = {}, scores = {}, ST = {game:'lobby'}, offset = 0;
 let play = {}, playKey = '', playUnsub = null, playLoaded = false;
 let screenKey = '';
-let ROOMD = {}, pkView = null, pkErr = '', pkErrAt = 0, entered = sessionStorage.getItem('ws26_in') === '1', pickRole = '';
+let ROOMD = {}, pkView = null, pkErr = '', pkErrAt = 0, entered = sessionStorage.getItem('ws26_in') === '1', pickRole = '', roomIntro = sessionStorage.getItem('ws26_ri') === '1';
 let L = newLocal('');
 
 function newLocal(round){ return {round, taps:0, dirty:false, p:0, out:false, fin:false, pressed:false, redSeenAt:0, restored:false, lastMiss:null, holdStart:0, t10:null, chick:0, pick:null, pickQ:null, en:null, light:null, lightAt:null}; }
@@ -1033,6 +1036,7 @@ function screenKeyNow(){
   if (!me()) return entered ? 'pick|' + pickRole + '|' + Object.values(players).map(p => p.name).sort().join(',') : 'gate';
   const g = ST.game || 'lobby', ph = ST.phase || '', r = ST.round || '';
   if (g === 'lobby') return 'lobby|' + JSON.stringify([players, cfg, scores, ROOMD.rooms||0, ROOMD.nums||0]);
+  if (g === 'room' && ph !== 'setup' && !roomIntro && !PK.done(ROOMD, now(), 0) && PK.roomOf(ROOMD, me().name) < 0) return 'roomintro';
   if (g === 'room' && ph !== 'setup') return 'room|' + (PK.done(ROOMD, now(), 0) ? 'done' + JSON.stringify(ROOMD.nums||0) : 'play');
   if (ph === 'setup') return 'setup|' + g + '|' + myTeam() + '|' + JSON.stringify(cfg);
   if (ph === 'result') return 'result|' + r + '|' + JSON.stringify([ST.result, cfg]) + (g === 'ennea' ? JSON.stringify(players) : '');
@@ -1057,6 +1061,7 @@ function buildScreen(){
   const g = ST.game || 'lobby';
   if (g === 'lobby') return lobbyView();
   if (ST.phase === 'setup') return introView();
+  if (screenKey === 'roomintro'){ document.body.className = 'gate'; return roomIntroView(); }
   if (g === 'room') return roomView();
   if (ST.phase === 'result') return resultView();
   if (g === 'tug') return tugView();
@@ -1076,6 +1081,7 @@ function bindScreen(){
   if ($('gEnter')) $('gEnter').onclick = () => { entered = true; sessionStorage.setItem('ws26_in', '1'); PK.ensureAudio(); render(); };
   document.querySelectorAll('[data-role]').forEach(b => b.onclick = () => { pickRole = b.dataset.role; render(); });
   if ($('gStart')) $('gStart').onclick = () => join(pickRole);
+  if ($('riGo')) $('riGo').onclick = () => { roomIntro = true; sessionStorage.setItem('ws26_ri', '1'); PK.ensureAudio(); render(); };
   if (ST.game === 'room' && $('pkCv')) bindRoom();
   const tb = $('tapBtn');
   if (tb) tb.addEventListener('pointerdown', onTugTap, {passive:false});
@@ -1108,10 +1114,10 @@ function pickView(){
     return `<button class="g-pk${pickRole === n ? ' on' : ''}" data-role="${n}">${n}${roleTaken(n) ? '<small>입장함</small>' : ''}</button>`;
   }).join('');
   const taken = pickRole && roleTaken(pickRole);
-  return `<div class="g-hd"><div class="g-eye">전국전력노동조합 · 상임위원 워크숍</div><div class="g-ttl">내 직책 고르기</div><div class="g-sub">고른 직책이 내 구슬이 돼요</div></div>
+  return `<div class="g-hd"><div class="g-eye">전국전력노동조합 · 상임위원 워크숍</div><div class="g-ttl">내 직책 고르기</div><div class="g-sub">본인 직책을 누르고 아래 버튼으로 들어가세요</div></div>
     <div class="g-pad"><div class="g-sec">상임위원 16명</div><div class="g-grid">${cells}</div>
     <div class="g-note" id="joinMsg">${taken ? '이미 들어와 있는 직책이에요. 본인이면 이어서 들어가세요.' : '잘못 골랐으면 다른 직책을 다시 누르면 돼요.'}</div>
-    <button class="g-enter" id="gStart" style="margin-top:auto" ${pickRole ? '' : 'disabled'}>${pickRole ? pickRole + (taken ? ' · 이어서 들어가기' : ' · 시작하기') : '직책을 골라 주세요'}</button></div>`;
+    <button class="g-enter" id="gStart" style="margin-top:auto" ${pickRole ? '' : 'disabled'}>${pickRole ? pickRole + (taken ? ' · 이어서 들어가기' : ' · 들어가기') : '직책을 골라 주세요'}</button></div>`;
 }
 async function join(v){
   v = String(v || '').trim(); if (!v) return;
@@ -1130,28 +1136,39 @@ async function join(v){
     screenKey = ''; render();
   }catch(e){
     if (msg) msg.textContent = '연결이 안 돼요. 와이파이를 확인하고 다시 눌러 주세요';
-    if (b){ b.disabled = false; b.textContent = v + ' · 시작하기'; }
+    if (b){ b.disabled = false; b.textContent = v + ' · 들어가기'; }
   }
 }
 window.__join = join;
 
 // ── 방 뽑기
 function myRole(){ const m = me(); return m ? m.name : ''; }
+function roomIntroView(){
+  const li = (n, t, d) => `<div style="display:flex;gap:12px;padding:14px;border-bottom:1px solid #EEEBE4"><div style="width:26px;height:26px;border-radius:50%;background:#1A2332;color:#fff;font-size:13px;font-weight:700;display:flex;align-items:center;justify-content:center;flex:none">${n}</div><div><div style="font-weight:700;font-size:15px">${t}</div><div style="font-size:13px;color:#6B7280;margin-top:2px;line-height:1.5">${d}</div></div></div>`;
+  return `<div class="g-hd"><div class="g-eye">전국전력노동조합 · 상임위원 워크숍</div><div class="g-ttl">랜덤 숙소 배정</div><div class="g-sub">${esc(myRole())} · 오늘 밤 내 방과 룸메이트를 정해요</div></div>
+    <div class="g-pad"><div class="g-sec">이렇게 해요</div>
+    <div style="background:#fff;border:1px solid #E5E1D8;border-radius:12px">
+      ${li(1, '2인 1실, 방은 8개', '가운데 한 칸이 로얄, 나머지는 골드1~7이에요.')}
+      ${li(2, '버튼을 누르면 내 구슬이 떨어져요', '판 위쪽 빨간 버튼 한 번이면 끝. 다같이 눌러도 돼요.')}
+      ${li(3, '같은 칸에 떨어진 두 사람이 한 방', '어느 칸에 떨어질지는 구슬 마음이에요.')}
+      <div style="padding:14px;font-size:13px;color:#6B7280;line-height:1.5">내 구슬에는 빨간 테두리가 있어요. 모든 폰에 같은 장면이 보여요.</div>
+    </div>
+    <button class="g-enter" id="riGo" style="margin-top:auto">시작하기</button></div>`;
+}
 function roomView(){
   const done = screenKey.includes('|done');
   const final = done ? `<div class="pk-final"><h2>방 배정 결과</h2>${PK.resultRows(ROOMD, myRole())}</div>` : '';
-  return `${done ? final : ''}
+  return `${done ? final : `<button class="pk-go" id="pkGo" disabled>내 구슬 떨어뜨리기</button><div class="pk-msg" id="pkMsg" style="min-height:48px"></div>`}
     <div class="pk-cab"><canvas id="pkCv" aria-label="파친코 판"></canvas></div>
-    ${done ? '' : `<div class="pk-ctl"><div class="pk-msg" id="pkMsg"></div>${PK.PLUNGER_HTML}</div>
-    <div class="pk-tray"><div class="pk-tray-h"><span>아직 안 떨어진 구슬</span><span id="pkLeft"></span></div><div class="pk-balls" id="pkBalls"></div></div>`}
+    ${done ? '' : `<div class="pk-tray"><div class="pk-tray-h"><span>아직 안 떨어진 구슬</span><span id="pkLeft"></span></div><div class="pk-balls" id="pkBalls"></div></div>`}
     <div class="muted center">${done ? '잠시 뒤 팀 짜기로 넘어가요' : '내 구슬은 빨간 테두리예요. 모든 폰에 같은 장면이 보여요.'}</div>`;
 }
 function canShoot(){ const n = myRole(); return !!(n && !pkPending && ROOM_PEOPLE.includes(n) && PK.roomOf(ROOMD, n) < 0); }
 function bindRoom(){
   pkView = PK.mount($('pkCv'), {me: myRole});
   pkView.set(ROOMD, now());
-  const pl = $('pkPlunger');
-  if (pl) PK.bindPlunger(pl, canShoot, power => shootBall(myRole(), power));
+  const go = $('pkGo');
+  if (go) go.onclick = () => { PK.ensureAudio(); if (!canShoot()) return; PK.thunk(); go.disabled = true; shootBall(myRole(), .25 + Math.random() * .75); };
   tickRoom();
 }
 function shootBall(name, power){
@@ -1162,7 +1179,7 @@ function shootBall(name, power){
     err = ''; return r.room;
   }).then(() => { if (err === 'busy') pkPending = {name, power}; else if (err){ pkErr = err; pkErrAt = Date.now(); } }).catch(() => { pkErr = 'net'; pkErrAt = Date.now(); });
 }
-const PK_ERR = {busy:'앞 구슬이 떨어지는 중이에요. 잠깐만!', dup:'이미 떨어뜨렸어요.', net:'연결이 안 돼요. 다시 당겨 주세요.', closed:'아직 시작 전이에요.', full:'남은 방이 없어요.'};
+const PK_ERR = {busy:'앞 구슬이 떨어지는 중이에요. 잠깐만!', dup:'이미 떨어뜨렸어요.', net:'연결이 안 돼요. 다시 눌러 주세요.', closed:'아직 시작 전이에요.', full:'남은 방이 없어요.'};
 function tickRoom(){
   if (!pkView || !$('pkCv')) return;
   pkView.set(ROOMD, now());
@@ -1176,9 +1193,10 @@ function tickRoom(){
   else if (fly) t = '내 구슬이 떨어진다! (빨간 테두리)';
   else if (!ROOM_PEOPLE.includes(n)) t = '구경만 해요.';
   else if (mine >= 0 && !fly){ const mate = PK.rooms(ROOMD)[mine].filter(x => x !== n)[0]; t = '내 방은 ' + ROOM_NAMES[mine] + (mate ? ' · 룸메이트 ' + mate : ' · 룸메이트는 누가 될까?'); }
-  else t = (flies.length ? flies.length + '개 떨어지는 중. ' : '') + '아무 때나 손잡이를 당겼다 놓으세요. 다같이 쏴도 돼요.';
+  else t = (flies.length ? flies.length + '개 떨어지는 중. ' : '') + '위 빨간 버튼을 누르면 내 구슬이 떨어져요.';
   if (msg.textContent !== t) msg.textContent = t;
-  $('pkPlunger').classList.toggle('off', !canShoot());
+  const go = $('pkGo'), can = canShoot() && !fly; if (go.disabled !== !can) go.disabled = !can;
+  const gt = mine >= 0 ? (fly ? '떨어지는 중…' : '내 구슬 도착 완료') : '내 구슬 떨어뜨리기'; if (go.textContent !== gt) go.textContent = gt;
   const html = PK.ballsHtml(wait, n, false);
   if ($('pkBalls').dataset.h !== html){ $('pkBalls').dataset.h = html; $('pkBalls').innerHTML = html; }
   $('pkLeft').textContent = '남은 구슬 ' + wait.length + '개';
@@ -1217,7 +1235,7 @@ function lobbyView(){
 
 // ── 게임 소개 (사회자가 게임을 열고 시작 전)
 const RULES = {
-  room: ['2인 1실 · 구슬 두 개가 한 방에 떨어져요', '손잡이를 당겼다 놓아 내 구슬을 떨어뜨려요', '어느 방에 떨어질지는 구슬 마음 · 가운데가 로얄'],
+  room: ['2인 1실 · 구슬 두 개가 한 방에 떨어져요', '버튼을 누르면 내 구슬이 떨어져요', '어느 방에 떨어질지는 구슬 마음 · 가운데가 로얄'],
   tug: ['두 팀이 10초 동안 버튼을 연타해요', '팀 평균 연타수가 높은 쪽으로 줄이 끌려가요', '안 뛰는 팀은 관전하면서 응원!'],
   nunchi: ['1부터 차례로, 남이 안 누를 것 같을 때 「지금!」', '0.3초 안에 같이 누르면 둘 다 탈락', '마지막까지 못 누른 한 명도 탈락'],
   mugung: ['초록불일 때 버튼을 연타해서 앞으로', '빨간불에 누르면 바로 탈락', '먼저 골인한 순서대로 1·2·3등'],
