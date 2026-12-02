@@ -592,6 +592,8 @@ const PK = (() => {
   function waiting(room){ const done = new Set([].concat(...rooms(room))); return ROOM_PEOPLE.filter(n => !done.has(n)); }
   function roomOf(room, name){ return rooms(room).findIndex(r => r.includes(name)); }
   function flying(room, tnow){ const c = room && room.cur; return !!(c && tnow < c.at + c.dur + LOCK); }
+  // 16개가 다 떨어지고 linger(ms)만큼 지났는지
+  function done(room, tnow, linger){ if (!room || !room.seed || waiting(room).length) return false; const c = room.cur; return !c || tnow > c.at + c.dur + LOCK + (linger || 0); }
   function target(room, name, rnd){
     const p = plan(room.seed), rs = rooms(room);
     if (PAIR.includes(name)) return p.pair;
@@ -647,7 +649,7 @@ const PK = (() => {
   // 한 번 쏘기: 지금 방 상태 → 새 방 상태 (트랜잭션 안에서 부름). 못 쏘면 {err}
   function shoot(room, name, power, tnow, rnd){
     rnd = rnd || Math.random;
-    if (!room || !room.seed) return {err: 'closed'};
+    if (!room || !room.seed) room = {seed: 's' + Math.floor(rnd() * 1e9).toString(36) + Math.floor(tnow).toString(36), seq: 0};
     if (!ROOM_PEOPLE.includes(name)) return {err: 'who'};
     if (roomOf(room, name) >= 0) return {err: 'dup'};
     if (flying(room, tnow)) return {err: 'busy'};
@@ -708,7 +710,7 @@ const PK = (() => {
     c.fillStyle = 'rgba(20,10,4,.55)'; c.fillRect(14, 22, W - 28, 12);
     c.strokeStyle = '#8a6a2a'; c.lineWidth = 1; c.strokeRect(14.5, 22.5, W - 29, 11);
     for (let i = 0; i < NS; i++){
-      const x = i * SW, wm = kind[i] === 'w', royal = i === ROOM_ROYAL;
+      const x = i * SW, royal = i === ROOM_ROYAL;
       const sg = c.createLinearGradient(0, DIV_TOP, 0, FLOOR); sg.addColorStop(0, 'rgba(18,9,4,.25)'); sg.addColorStop(1, 'rgba(18,9,4,.72)');
       c.fillStyle = sg; c.fillRect(x + DIV_HALF, DIV_TOP + 4, SW - DIV_HALF * 2, FLOOR - DIV_TOP - 4);
       const px = x + SW / 2, py = FLOOR + 8;
@@ -718,8 +720,7 @@ const PK = (() => {
       c.fillStyle = bgp; rrect(c, x + 3, py - 7, SW - 6, 14, 3); c.fill();
       if (royal){ c.strokeStyle = '#f6dc94'; c.lineWidth = 1; c.stroke(); }
       c.fillStyle = royal ? '#ffe9a8' : '#2e1c06'; c.font = '900 9px sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(ROOM_NAMES[i], px, py + .5);
-      if (wm){ c.fillStyle = '#c9714f'; c.beginPath(); c.arc(px, DIV_TOP + 16, 7, 0, 6.2832); c.fill(); c.strokeStyle = '#ffe1cf'; c.lineWidth = 1; c.stroke();
-        c.fillStyle = '#2a0e07'; c.font = '900 8px sans-serif'; c.fillText('여', px, DIV_TOP + 16.5); }
+
     }
     for (let i = 0; i <= NS; i++){
       const x = Math.max(DIV_HALF, Math.min(W - DIV_HALF, i * SW));
@@ -867,7 +868,7 @@ const PK = (() => {
   function ballsHtml(names, sel, pick){
     return names.map(n => `<button type="button" class="pk-ball${WOMEN.has(n) ? ' w' : ''}${n === sel ? ' sel' : ''}" ${pick ? 'data-pkball="' + esc(n) + '"' : 'disabled'} aria-label="${esc(n)} 구슬">${esc(n)}</button>`).join('');
   }
-  return {plan, rooms, waiting, roomOf, flying, target, simulate, findLaunch, shoot, mount, bindPlunger, PLUNGER_HTML, resultRows, ballsHtml, ensureAudio, thunk,
+  return {plan, rooms, waiting, done, roomOf, flying, target, simulate, findLaunch, shoot, mount, bindPlunger, PLUNGER_HTML, resultRows, ballsHtml, ensureAudio, thunk,
     isWoman: n => WOMEN.has(n), toggleSound: () => { soundOn = !soundOn; if (soundOn) ensureAudio(); return soundOn; }, NS};
 })();
 
@@ -883,6 +884,24 @@ let players = {}, cfg = {}, scores = {}, ST = {game:'lobby'}, offset = 0;
 let play = {}, playKey = '', playUnsub = null;
 let TAB = 'run', screenKey = '', finalizing = false;
 let ROOMD = {}, pkView = null, pkSel = ROOM_HOST, pkErr = '', pkErrAt = 0;
+let RAW = {game:'lobby'}, menuForce = false, roomSetup = false, advBusy = false, pkPending = null;
+const FLOW = ['ennea','tug','bomb','draw','piano','nunchi','mugung','t10','minor','chicken'];
+function effState(){
+  if ((RAW.game || 'lobby') === 'lobby' && !menuForce && !PK.done(ROOMD, now(), 8000)) return {game:'room', phase:'live', round:'auto'};
+  return RAW;
+}
+function syncState(){
+  const n = effState();
+  if (JSON.stringify(n) === JSON.stringify(ST)) return false;
+  ST = n; finalizing = false; syncPlay(); return true;
+}
+function autoAdvance(){
+  if (advBusy || (RAW.game || 'lobby') !== 'lobby' || ROOMD.adv || !PK.done(ROOMD, now(), 8000)) return;
+  advBusy = true;
+  runTransaction(R('room/adv'), v => v ? undefined : 1)
+    .then(r => { if (r && r.committed) return set(R('state'), {game:'ennea', phase:'live', round: newRound(), mode:'mix'}); })
+    .catch(() => {}).then(() => { setTimeout(() => { advBusy = false; }, 3000); });
+}
 let pts = {tug:2, nunchi:1};
 let mugGoal = 50;
 
@@ -913,8 +932,8 @@ function openConsole(){
   onValue(R('players'), s => { players = s.val() || {}; render(); });
   onValue(R('config'), s => { cfg = s.val() || {}; render(); });
   onValue(R('scores'), s => { scores = s.val() || {}; render(); });
-  onValue(R('room'), s => { ROOMD = s.val() || {}; render(); });
-  onValue(R('state'), s => { ST = normState(s.val()); finalizing = false; syncPlay(); render(); });
+  onValue(R('room'), s => { ROOMD = s.val() || {}; syncState(); render(); });
+  onValue(R('state'), s => { RAW = normState(s.val()); finalizing = false; syncState(); render(); });
   setInterval(tick, 150);
 }
 
@@ -951,8 +970,8 @@ function keyNow(){
   if (TAB === 'team') return 'team|' + JSON.stringify([players, cfg]);
   if (TAB === 'score') return 'score|' + JSON.stringify([players, cfg, scores]);
   const g = ST.game || 'lobby';
-  if (g === 'lobby') return 'menu|' + JSON.stringify(cfg.teamCount||3) + (ROOMD.rooms ? 'r' : '');
-  if (g === 'room') return ['room', ST.phase, ROOMD.seed || '', roomDone() ? 'done' : 'play'].join('|');
+  if (g === 'lobby') return (roomSetup ? 'roomsetup|' + JSON.stringify(ROOMD.rooms || 0) : 'menu|') + JSON.stringify(cfg.teamCount||3) + (ROOMD.rooms ? 'r' : '') + PK.done(ROOMD, now(), 0);
+  if (g === 'room') return ['room', roomDone() ? 'done' : 'play'].join('|');
   return ['run', g, ST.phase, ST.round, JSON.stringify(ST.result||null), JSON.stringify([players, cfg]), JSON.stringify(pts), mugGoal, !!ST.manual,
     enMode, pianoLen, drawTeam, drawWord, drawSecs, bombSecs, minorIdx, ST.q ? ST.q.n + ':' + !!ST.q.closed : '-', asList(ST.alive).length].join('|');
 }
@@ -960,8 +979,10 @@ function build(){
   if (TAB === 'team') return teamTab();
   if (TAB === 'score') return scoreTab();
   const g = ST.game || 'lobby';
-  if (g === 'lobby') return menuView();
-  const back = `<button class="btn ghost" data-act="lobby">메뉴로 (참가자는 대기 화면)</button>`;
+  if (g === 'lobby') return roomSetup ? roomSetupPanel() + `<button class="btn ghost" data-act="lobby">메뉴로</button>` : menuView();
+  const nx = FLOW[FLOW.indexOf(g) + 1];
+  const next = (ST.phase === 'result' && nx) ? `<button class="btn main" data-act="open" data-g="${nx}">다음: ${GAME_TITLES[nx]}</button>` : '';
+  const back = next + `<button class="btn ghost" data-act="lobby">메뉴로 (참가자는 대기 화면)</button>`;
   if (g === 'room') return roomPanel() + back;
   if (g === 'tug') return tugPanel() + back;
   if (g === 'nunchi') return nunchiPanel() + back;
@@ -996,12 +1017,18 @@ function bind(){
 
 async function act(a, d){
   switch(a){
-    case 'lobby': toLobby(); break;
-    case 'open': openGame(d.g); break;
+    case 'lobby': menuForce = true; roomSetup = false; if ((RAW.game || 'lobby') !== 'lobby') toLobby(); else { syncState(); screenKey = ''; render(); } break;
+    case 'open':
+      if (d.g === 'room'){
+        if (PK.done(ROOMD, now(), 0)) roomSetup = true; else { menuForce = false; roomSetup = false; }
+        syncState(); screenKey = ''; render(); break;
+      }
+      roomSetup = false; openGame(d.g); break;
     case 'roomStart':
       if (ROOMD.rooms && !confirm('이미 뽑은 방 배정을 지우고 처음부터 다시 할까요?')) break;
       await set(R('room'), {seed: newRound(), seq: 0});
-      setState({game: 'room', phase: 'live', round: newRound()});
+      menuForce = false; roomSetup = false; pkPending = null;
+      if ((RAW.game || 'lobby') !== 'lobby') toLobby(); else { syncState(); screenKey = ''; render(); }
       break;
     case 'roomSound': { const on = PK.toggleSound(); const b = $('main').querySelector('[data-act=roomSound]'); if (b) b.textContent = on ? '소리 켜짐' : '소리 꺼짐'; break; }
     case 'tugStart': startTug(Number(d.a), Number(d.b)); break;
@@ -1074,7 +1101,7 @@ function menuView(){
   const warn = unassigned ? `<div class="card muted" style="color:var(--gold)">팀이 안 정해진 사람이 ${unassigned}명 있어요. 팀전 전에 「팀·인원」 탭에서 배정해 주세요.</div>` : '';
   return `${warn}
   <div><div class="sec-t">먼저</div>
-    ${menuItem('방 뽑기', '파친코 · 2인 1실 · 16명 (총무 포함)' + (ROOMD.rooms ? ' · 뽑은 결과 있음' : ''), 'room', true)}</div>
+    ${menuItem('방 뽑기', PK.done(ROOMD, now(), 0) ? '결과 보기 · 호실 적기 · 다시 뽑기' : '파친코 · 2인 1실 · 16명 (입장하면 자동으로 열려요)', 'room', true)}</div>
   <div><div class="sec-t">팀 짜기</div>
     ${menuItem('에니어그램 팀 짜기', '성향 테스트 → 유형 섞어서 팀 (랜덤 배정은 「팀·인원」 탭)', 'ennea', true)}</div>
   <div><div class="sec-t">팀전</div>
@@ -1105,59 +1132,60 @@ function applyBtn(text){
 }
 
 // ── 방 뽑기
-function roomDone(){ return !!(ROOMD.seed && !PK.waiting(ROOMD).length && !PK.flying(ROOMD, now())); }
+function roomDone(){ return PK.done(ROOMD, now(), 0); }
+function numsCard(){
+  const nums = ROOMD.nums || {};
+  return `<div class="card"><div class="sec-t">실제 호실 (선택)</div><div class="muted" style="margin-bottom:8px">적어 두면 각자 폰 결과에 같이 보여요</div>
+    ${ROOM_NAMES.map((n, i) => `<div class="row"><span style="width:52px;font-weight:700">${n}</span><input class="field" data-rnum="r${i}" value="${esc(nums['r' + i] || '')}" placeholder="예: 502호" maxlength="12" style="flex:1;padding:8px 10px;font-size:15px"></div>`).join('')}</div>`;
+}
+function roomSetupPanel(){
+  return `<div class="pk-final"><h2>방 배정 결과</h2>${PK.resultRows(ROOMD, ROOM_HOST)}</div>${numsCard()}
+    <button class="btn danger" data-act="roomStart">처음부터 다시 뽑기</button>`;
+}
 function roomPanel(){
-  if (ST.phase === 'setup'){
-    const joined = new Set(Object.values(players).map(p => p.name));
-    const miss = ROOM_PEOPLE.filter(n => n !== ROOM_HOST && !joined.has(n));
-    return `<div class="card"><div class="sec-t">방 뽑기</div>
-      <div class="muted">시작하면 모든 폰에 파친코 판이 떠요. 각자 자기 구슬을 쏘고, 총무 구슬과 폰이 없는 사람 구슬은 이 화면에서 쏴요.</div>
-      <div class="muted" style="margin-top:8px;color:var(--gold)">${miss.length ? '아직 안 들어온 사람: ' + miss.join(' · ') : '15명 모두 들어왔어요'}</div></div>
-      ${ROOMD.rooms ? `<div class="pk-final"><h2>지난번 뽑은 결과</h2>${PK.resultRows(ROOMD, '')}</div>` : ''}
-      <button class="btn main" data-act="roomStart">${ROOMD.rooms ? '처음부터 다시 뽑기' : '방 뽑기 시작'}</button>`;
-  }
   if (roomDone()){
-    const nums = ROOMD.nums || {};
     return `<div class="pk-final"><h2>방 배정 결과</h2>${PK.resultRows(ROOMD, ROOM_HOST)}</div>
-      <div class="card"><div class="sec-t">실제 호실 (선택)</div><div class="muted" style="margin-bottom:8px">적어 두면 각자 폰 결과에 같이 보여요</div>
-      ${ROOM_NAMES.map((n, i) => `<div class="row"><span style="width:52px;font-weight:700">${n}</span><input class="field" data-rnum="r${i}" value="${esc(nums['r' + i] || '')}" placeholder="예: 502호" maxlength="12" style="flex:1;padding:8px 10px;font-size:15px"></div>`).join('')}</div>
-      <div class="pk-cab"><canvas id="pkCv"></canvas></div>
-      <button class="btn" data-act="roomStart">처음부터 다시 뽑기</button>`;
+      <div class="card muted">잠시 뒤 자동으로 에니어그램 팀 짜기로 넘어가요. 호실은 메뉴 → 방 뽑기에서 적을 수 있어요.</div>
+      <div class="pk-cab"><canvas id="pkCv"></canvas></div>`;
   }
   return `<div class="pk-tray"><div class="pk-tray-h"><span>쏠 구슬 고르기 (기본: 총무)</span><span id="pkLeft"></span></div><div class="pk-balls" id="pkBalls"></div></div>
     <div class="pk-cab"><canvas id="pkCv" aria-label="파친코 판"></canvas></div>
     <div class="pk-ctl"><div class="pk-msg" id="pkMsg"></div>${PK.PLUNGER_HTML}</div>
     <button class="btn ghost" data-act="roomSound">소리 켜짐</button>`;
 }
-function canShoot(){ return !!(ROOMD.seed && pkSel && PK.roomOf(ROOMD, pkSel) < 0 && !PK.flying(ROOMD, now()) && !(pkView && pkView.busy())); }
+function canShoot(){ return !!(pkSel && !pkPending && PK.roomOf(ROOMD, pkSel) < 0); }
 function bindRoom(){
   pkView = PK.mount($('pkCv'), {me: () => ROOM_HOST});
   pkView.set(ROOMD, now());
   const pl = $('pkPlunger');
-  if (pl) PK.bindPlunger(pl, canShoot, power => {
-    const name = pkSel; let err = '';
-    runTransaction(R('room'), cur => {
-      if (cur === null) return cur;
-      const r = PK.shoot(cur, name, power, now());
-      if (r.err){ err = r.err; return; }
-      err = ''; return r.room;
-    }).then(() => { if (err){ pkErr = err; pkErrAt = Date.now(); } }).catch(() => { pkErr = 'net'; pkErrAt = Date.now(); });
-  });
+  if (pl) PK.bindPlunger(pl, canShoot, power => shootBall(pkSel, power));
   const box = $('pkBalls');
   if (box) box.onclick = e => { const b = e.target.closest('[data-pkball]'); if (b){ pkSel = b.dataset.pkball; box.dataset.h = ''; tickRoomHost(); } };
   tickRoomHost();
+}
+function shootBall(name, power){
+  let err = '';
+  if (PK.flying(ROOMD, now())){ pkPending = {name, power}; return; }
+  runTransaction(R('room'), cur => {
+    const r = PK.shoot(cur, name, power, now());
+    if (r.err){ err = r.err; return; }
+    err = ''; return r.room;
+  }).then(() => { if (err === 'busy') pkPending = {name, power}; else if (err){ pkErr = err; pkErrAt = Date.now(); } }).catch(() => { pkErr = 'net'; pkErrAt = Date.now(); });
 }
 const PK_ERR = {busy:'앞 구슬이 떨어지는 중이에요. 잠깐만!', dup:'이미 떨어진 구슬이에요.', net:'연결이 안 돼요. 다시 당겨 주세요.', closed:'아직 시작 전이에요.', full:'남은 방이 없어요.'};
 function tickRoomHost(){
   if (!pkView || !$('pkCv')) return;
   pkView.set(ROOMD, now());
   if (screenKey.endsWith('|play') && roomDone() && !pkView.busy()){ render(); return; }
+  if (pkPending && PK.roomOf(ROOMD, pkPending.name) >= 0) pkPending = null;
+  if (pkPending && !PK.flying(ROOMD, now()) && !pkView.busy()){ const p = pkPending; pkPending = null; shootBall(p.name, p.power); }
   const msg = $('pkMsg'); if (!msg) return;
   const fly = pkView.flyName(), wait = PK.waiting(ROOMD).filter(x => x !== fly);
-  if (!wait.includes(pkSel)) pkSel = wait.includes(ROOM_HOST) ? ROOM_HOST : (wait[0] || '');
+  if (!wait.includes(pkSel) && !pkPending) pkSel = wait.includes(ROOM_HOST) ? ROOM_HOST : (wait[0] || '');
   const joined = new Set(Object.values(players).map(p => p.name));
   let t;
   if (pkErr && Date.now() - pkErrAt < 2000) t = PK_ERR[pkErr] || '';
+  else if (pkPending) t = pkPending.name + ' 발사 예약! 앞 구슬이 떨어지면 바로 나가요.';
   else if (fly) t = fly + ' 구슬이 떨어지는 중…';
   else if (!pkSel) t = '모두 떨어졌어요.';
   else t = pkSel + ' 구슬 준비. 손잡이를 당겼다 놓으세요.' + (pkSel !== ROOM_HOST && joined.has(pkSel) ? ' (본인 폰으로도 쏠 수 있어요)' : '');
@@ -1829,7 +1857,10 @@ function tickChickenHost(){
 
 // ── 진행 중 실시간 갱신
 function tick(){
-  if (!started || TAB !== 'run' || ST.phase !== 'live') return;
+  if (!started) return;
+  if (syncState()){ render(); return; }
+  autoAdvance();
+  if (TAB !== 'run' || ST.phase !== 'live') return;
   const t = now();
   if (ST.game === 'tug'){
     const el = $('tugTimer'); if (!el) return;

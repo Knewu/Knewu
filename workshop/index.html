@@ -630,6 +630,8 @@ const PK = (() => {
   function waiting(room){ const done = new Set([].concat(...rooms(room))); return ROOM_PEOPLE.filter(n => !done.has(n)); }
   function roomOf(room, name){ return rooms(room).findIndex(r => r.includes(name)); }
   function flying(room, tnow){ const c = room && room.cur; return !!(c && tnow < c.at + c.dur + LOCK); }
+  // 16개가 다 떨어지고 linger(ms)만큼 지났는지
+  function done(room, tnow, linger){ if (!room || !room.seed || waiting(room).length) return false; const c = room.cur; return !c || tnow > c.at + c.dur + LOCK + (linger || 0); }
   function target(room, name, rnd){
     const p = plan(room.seed), rs = rooms(room);
     if (PAIR.includes(name)) return p.pair;
@@ -685,7 +687,7 @@ const PK = (() => {
   // 한 번 쏘기: 지금 방 상태 → 새 방 상태 (트랜잭션 안에서 부름). 못 쏘면 {err}
   function shoot(room, name, power, tnow, rnd){
     rnd = rnd || Math.random;
-    if (!room || !room.seed) return {err: 'closed'};
+    if (!room || !room.seed) room = {seed: 's' + Math.floor(rnd() * 1e9).toString(36) + Math.floor(tnow).toString(36), seq: 0};
     if (!ROOM_PEOPLE.includes(name)) return {err: 'who'};
     if (roomOf(room, name) >= 0) return {err: 'dup'};
     if (flying(room, tnow)) return {err: 'busy'};
@@ -746,7 +748,7 @@ const PK = (() => {
     c.fillStyle = 'rgba(20,10,4,.55)'; c.fillRect(14, 22, W - 28, 12);
     c.strokeStyle = '#8a6a2a'; c.lineWidth = 1; c.strokeRect(14.5, 22.5, W - 29, 11);
     for (let i = 0; i < NS; i++){
-      const x = i * SW, wm = kind[i] === 'w', royal = i === ROOM_ROYAL;
+      const x = i * SW, royal = i === ROOM_ROYAL;
       const sg = c.createLinearGradient(0, DIV_TOP, 0, FLOOR); sg.addColorStop(0, 'rgba(18,9,4,.25)'); sg.addColorStop(1, 'rgba(18,9,4,.72)');
       c.fillStyle = sg; c.fillRect(x + DIV_HALF, DIV_TOP + 4, SW - DIV_HALF * 2, FLOOR - DIV_TOP - 4);
       const px = x + SW / 2, py = FLOOR + 8;
@@ -756,8 +758,7 @@ const PK = (() => {
       c.fillStyle = bgp; rrect(c, x + 3, py - 7, SW - 6, 14, 3); c.fill();
       if (royal){ c.strokeStyle = '#f6dc94'; c.lineWidth = 1; c.stroke(); }
       c.fillStyle = royal ? '#ffe9a8' : '#2e1c06'; c.font = '900 9px sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(ROOM_NAMES[i], px, py + .5);
-      if (wm){ c.fillStyle = '#c9714f'; c.beginPath(); c.arc(px, DIV_TOP + 16, 7, 0, 6.2832); c.fill(); c.strokeStyle = '#ffe1cf'; c.lineWidth = 1; c.stroke();
-        c.fillStyle = '#2a0e07'; c.font = '900 8px sans-serif'; c.fillText('여', px, DIV_TOP + 16.5); }
+
     }
     for (let i = 0; i <= NS; i++){
       const x = Math.max(DIV_HALF, Math.min(W - DIV_HALF, i * SW));
@@ -905,7 +906,7 @@ const PK = (() => {
   function ballsHtml(names, sel, pick){
     return names.map(n => `<button type="button" class="pk-ball${WOMEN.has(n) ? ' w' : ''}${n === sel ? ' sel' : ''}" ${pick ? 'data-pkball="' + esc(n) + '"' : 'disabled'} aria-label="${esc(n)} 구슬">${esc(n)}</button>`).join('');
   }
-  return {plan, rooms, waiting, roomOf, flying, target, simulate, findLaunch, shoot, mount, bindPlunger, PLUNGER_HTML, resultRows, ballsHtml, ensureAudio, thunk,
+  return {plan, rooms, waiting, done, roomOf, flying, target, simulate, findLaunch, shoot, mount, bindPlunger, PLUNGER_HTML, resultRows, ballsHtml, ensureAudio, thunk,
     isWoman: n => WOMEN.has(n), toggleSound: () => { soundOn = !soundOn; if (soundOn) ensureAudio(); return soundOn; }, NS};
 })();
 
@@ -934,14 +935,27 @@ onValue(R('players'), s => {
   render();
 });
 onValue(R('config'), s => { cfg = s.val() || {}; render(); });
-onValue(R('room'), s => { ROOMD = s.val() || {}; render(); });
+onValue(R('room'), s => { ROOMD = s.val() || {}; syncState(); render(); });
 onValue(R('scores'), s => { scores = s.val() || {}; render(); });
-onValue(R('state'), s => {
-  const prev = ST;
-  ST = normState(s.val());
-  onStateChange(prev);
-  render();
-});
+// 사회자가 아무것도 안 열었으면(대기) 방 뽑기가 기본. 다 뽑고 8초 뒤 팀 짜기로 자동 진행
+let RAW = {game:'lobby'}, advBusy = false, pkPending = null;
+function effState(){
+  if ((RAW.game || 'lobby') === 'lobby' && !PK.done(ROOMD, now(), 8000)) return {game:'room', phase:'live', round:'auto'};
+  return RAW;
+}
+function syncState(){
+  const n = effState();
+  if (JSON.stringify(n) === JSON.stringify(ST)) return false;
+  const prev = ST; ST = n; onStateChange(prev); return true;
+}
+function autoAdvance(){
+  if (advBusy || !me() || (RAW.game || 'lobby') !== 'lobby' || ROOMD.adv || !PK.done(ROOMD, now(), 8000)) return;
+  advBusy = true;
+  runTransaction(R('room/adv'), v => v ? undefined : 1)
+    .then(r => { if (r && r.committed) return set(R('state'), {game:'ennea', phase:'live', round:'r' + Date.now().toString(36), mode:'mix'}); })
+    .catch(() => {}).then(() => { setTimeout(() => { advBusy = false; }, 3000); });
+}
+onValue(R('state'), s => { RAW = normState(s.val()); syncState(); render(); });
 
 function onStateChange(prev){
   const g = ST.game, round = ST.round || '';
@@ -1015,7 +1029,7 @@ function screenKeyNow(){
   if (!me()) return entered ? 'pick|' + pickRole + '|' + Object.values(players).map(p => p.name).sort().join(',') : 'gate';
   const g = ST.game || 'lobby', ph = ST.phase || '', r = ST.round || '';
   if (g === 'lobby') return 'lobby|' + JSON.stringify([players, cfg, scores, ROOMD.rooms||0, ROOMD.nums||0]);
-  if (g === 'room' && ph !== 'setup') return 'room|' + (ROOMD.seed||'') + '|' + (ROOMD.seed && !PK.waiting(ROOMD).length && !PK.flying(ROOMD, now()) ? 'done' + JSON.stringify(ROOMD.nums||0) : 'play');
+  if (g === 'room' && ph !== 'setup') return 'room|' + (PK.done(ROOMD, now(), 0) ? 'done' + JSON.stringify(ROOMD.nums||0) : 'play');
   if (ph === 'setup') return 'setup|' + g + '|' + myTeam() + '|' + JSON.stringify(cfg);
   if (ph === 'result') return 'result|' + r + '|' + JSON.stringify([ST.result, cfg]) + (g === 'ennea' ? JSON.stringify(players) : '');
   if (g === 'tug') return ['tug', r, ST.a, ST.b, myTeam(), JSON.stringify(cfg.teamNames||{})].join('|');
@@ -1126,9 +1140,9 @@ function roomView(){
     <div class="pk-cab"><canvas id="pkCv" aria-label="파친코 판"></canvas></div>
     ${done ? '' : `<div class="pk-ctl"><div class="pk-msg" id="pkMsg"></div>${PK.PLUNGER_HTML}</div>
     <div class="pk-tray"><div class="pk-tray-h"><span>아직 안 떨어진 구슬</span><span id="pkLeft"></span></div><div class="pk-balls" id="pkBalls"></div></div>`}
-    <div class="muted center">${done ? '사회자가 다음으로 넘기면 화면이 바뀌어요' : '내 구슬은 빨간 테두리예요. 모든 폰에 같은 장면이 보여요.'}</div>`;
+    <div class="muted center">${done ? '잠시 뒤 팀 짜기로 넘어가요' : '내 구슬은 빨간 테두리예요. 모든 폰에 같은 장면이 보여요.'}</div>`;
 }
-function canShoot(){ const n = myRole(); return !!(n && ROOMD.seed && ROOM_PEOPLE.includes(n) && PK.roomOf(ROOMD, n) < 0 && !PK.flying(ROOMD, now()) && !(pkView && pkView.busy())); }
+function canShoot(){ const n = myRole(); return !!(n && !pkPending && ROOM_PEOPLE.includes(n) && PK.roomOf(ROOMD, n) < 0); }
 function bindRoom(){
   pkView = PK.mount($('pkCv'), {me: myRole});
   pkView.set(ROOMD, now());
@@ -1138,23 +1152,26 @@ function bindRoom(){
 }
 function shootBall(name, power){
   let err = '';
+  if (PK.flying(ROOMD, now())){ pkPending = {name, power}; return; }   // 앞 구슬이 떨어지는 중이면 예약
   runTransaction(R('room'), cur => {
-    if (cur === null) return cur;
     const r = PK.shoot(cur, name, power, now());
     if (r.err){ err = r.err; return; }
     err = ''; return r.room;
-  }).then(() => { if (err){ pkErr = err; pkErrAt = Date.now(); } }).catch(() => { pkErr = 'net'; pkErrAt = Date.now(); });
+  }).then(() => { if (err === 'busy') pkPending = {name, power}; else if (err){ pkErr = err; pkErrAt = Date.now(); } }).catch(() => { pkErr = 'net'; pkErrAt = Date.now(); });
 }
 const PK_ERR = {busy:'앞 구슬이 떨어지는 중이에요. 잠깐만!', dup:'이미 떨어뜨렸어요.', net:'연결이 안 돼요. 다시 당겨 주세요.', closed:'아직 시작 전이에요.', full:'남은 방이 없어요.'};
 function tickRoom(){
   if (!pkView || !$('pkCv')) return;
   pkView.set(ROOMD, now());
   if (screenKey.endsWith('|play') && screenKeyNow() !== screenKey && !pkView.busy()){ render(); return; }
+  if (pkPending && PK.roomOf(ROOMD, pkPending.name) >= 0) pkPending = null;
+  if (pkPending && !PK.flying(ROOMD, now()) && !pkView.busy()){ const p = pkPending; pkPending = null; shootBall(p.name, p.power); }
   const msg = $('pkMsg'); if (!msg) return;
   const n = myRole(), fly = pkView.flyName(), mine = PK.roomOf(ROOMD, n), wait = PK.waiting(ROOMD).filter(x => x !== fly);
   let t;
   if (pkErr && Date.now() - pkErrAt < 2000) t = PK_ERR[pkErr] || '';
-  else if (fly) t = fly === n ? '내 구슬이 떨어진다!' : fly + ' 구슬이 떨어지는 중…';
+  else if (pkPending) t = '발사 예약! 앞 구슬이 떨어지면 바로 나가요.';
+  else if (fly) t = fly === n ? '내 구슬이 떨어진다!' : fly + ' 구슬이 떨어지는 중… (지금 당겨 두면 이어서 나가요)';
   else if (!ROOM_PEOPLE.includes(n)) t = '구경만 해요.';
   else if (mine >= 0){ const mate = PK.rooms(ROOMD)[mine].filter(x => x !== n)[0]; t = '내 방은 ' + ROOM_NAMES[mine] + (mate ? ' · 룸메이트 ' + mate : ' · 룸메이트는 누가 될까?'); }
   else t = '내 차례는 아무 때나! 손잡이를 아래로 당겼다 놓으세요.';
@@ -1198,7 +1215,7 @@ function lobbyView(){
 
 // ── 게임 소개 (사회자가 게임을 열고 시작 전)
 const RULES = {
-  room: ['2인 1실 · 구슬 두 개가 한 방에 떨어져요', '사회자가 시작하면 손잡이를 당겼다 놓아 내 구슬을 떨어뜨려요', '어느 방에 떨어질지는 구슬 마음 · 가운데가 로얄'],
+  room: ['2인 1실 · 구슬 두 개가 한 방에 떨어져요', '손잡이를 당겼다 놓아 내 구슬을 떨어뜨려요', '어느 방에 떨어질지는 구슬 마음 · 가운데가 로얄'],
   tug: ['두 팀이 10초 동안 버튼을 연타해요', '팀 평균 연타수가 높은 쪽으로 줄이 끌려가요', '안 뛰는 팀은 관전하면서 응원!'],
   nunchi: ['1부터 차례로, 남이 안 누를 것 같을 때 「지금!」', '0.3초 안에 같이 누르면 둘 다 탈락', '마지막까지 못 누른 한 명도 탈락'],
   mugung: ['초록불일 때 버튼을 연타해서 앞으로', '빨간불에 누르면 바로 탈락', '먼저 골인한 순서대로 1·2·3등'],
@@ -1838,6 +1855,8 @@ function resultView(){
 
 // ── 시계 (카운트다운·타이머)
 function tick(){
+  if (syncState()){ render(); return; }
+  autoAdvance();
   const cd = $('cd');
   const showCd = isLive() && ST.startAt && now() < ST.startAt && me() && !screenKey.startsWith('result');
   if (showCd){

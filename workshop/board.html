@@ -558,6 +558,8 @@ const PK = (() => {
   function waiting(room){ const done = new Set([].concat(...rooms(room))); return ROOM_PEOPLE.filter(n => !done.has(n)); }
   function roomOf(room, name){ return rooms(room).findIndex(r => r.includes(name)); }
   function flying(room, tnow){ const c = room && room.cur; return !!(c && tnow < c.at + c.dur + LOCK); }
+  // 16개가 다 떨어지고 linger(ms)만큼 지났는지
+  function done(room, tnow, linger){ if (!room || !room.seed || waiting(room).length) return false; const c = room.cur; return !c || tnow > c.at + c.dur + LOCK + (linger || 0); }
   function target(room, name, rnd){
     const p = plan(room.seed), rs = rooms(room);
     if (PAIR.includes(name)) return p.pair;
@@ -613,7 +615,7 @@ const PK = (() => {
   // 한 번 쏘기: 지금 방 상태 → 새 방 상태 (트랜잭션 안에서 부름). 못 쏘면 {err}
   function shoot(room, name, power, tnow, rnd){
     rnd = rnd || Math.random;
-    if (!room || !room.seed) return {err: 'closed'};
+    if (!room || !room.seed) room = {seed: 's' + Math.floor(rnd() * 1e9).toString(36) + Math.floor(tnow).toString(36), seq: 0};
     if (!ROOM_PEOPLE.includes(name)) return {err: 'who'};
     if (roomOf(room, name) >= 0) return {err: 'dup'};
     if (flying(room, tnow)) return {err: 'busy'};
@@ -674,7 +676,7 @@ const PK = (() => {
     c.fillStyle = 'rgba(20,10,4,.55)'; c.fillRect(14, 22, W - 28, 12);
     c.strokeStyle = '#8a6a2a'; c.lineWidth = 1; c.strokeRect(14.5, 22.5, W - 29, 11);
     for (let i = 0; i < NS; i++){
-      const x = i * SW, wm = kind[i] === 'w', royal = i === ROOM_ROYAL;
+      const x = i * SW, royal = i === ROOM_ROYAL;
       const sg = c.createLinearGradient(0, DIV_TOP, 0, FLOOR); sg.addColorStop(0, 'rgba(18,9,4,.25)'); sg.addColorStop(1, 'rgba(18,9,4,.72)');
       c.fillStyle = sg; c.fillRect(x + DIV_HALF, DIV_TOP + 4, SW - DIV_HALF * 2, FLOOR - DIV_TOP - 4);
       const px = x + SW / 2, py = FLOOR + 8;
@@ -684,8 +686,7 @@ const PK = (() => {
       c.fillStyle = bgp; rrect(c, x + 3, py - 7, SW - 6, 14, 3); c.fill();
       if (royal){ c.strokeStyle = '#f6dc94'; c.lineWidth = 1; c.stroke(); }
       c.fillStyle = royal ? '#ffe9a8' : '#2e1c06'; c.font = '900 9px sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(ROOM_NAMES[i], px, py + .5);
-      if (wm){ c.fillStyle = '#c9714f'; c.beginPath(); c.arc(px, DIV_TOP + 16, 7, 0, 6.2832); c.fill(); c.strokeStyle = '#ffe1cf'; c.lineWidth = 1; c.stroke();
-        c.fillStyle = '#2a0e07'; c.font = '900 8px sans-serif'; c.fillText('여', px, DIV_TOP + 16.5); }
+
     }
     for (let i = 0; i <= NS; i++){
       const x = Math.max(DIV_HALF, Math.min(W - DIV_HALF, i * SW));
@@ -833,7 +834,7 @@ const PK = (() => {
   function ballsHtml(names, sel, pick){
     return names.map(n => `<button type="button" class="pk-ball${WOMEN.has(n) ? ' w' : ''}${n === sel ? ' sel' : ''}" ${pick ? 'data-pkball="' + esc(n) + '"' : 'disabled'} aria-label="${esc(n)} 구슬">${esc(n)}</button>`).join('');
   }
-  return {plan, rooms, waiting, roomOf, flying, target, simulate, findLaunch, shoot, mount, bindPlunger, PLUNGER_HTML, resultRows, ballsHtml, ensureAudio, thunk,
+  return {plan, rooms, waiting, done, roomOf, flying, target, simulate, findLaunch, shoot, mount, bindPlunger, PLUNGER_HTML, resultRows, ballsHtml, ensureAudio, thunk,
     isWoman: n => WOMEN.has(n), toggleSound: () => { soundOn = !soundOn; if (soundOn) ensureAudio(); return soundOn; }, NS};
 })();
 
@@ -849,9 +850,12 @@ onValue(R('players'), s => { players = s.val() || {}; side(); stageKey = ''; });
 onValue(R('config'), s => { cfg = s.val() || {}; side(); stageKey = ''; });
 onValue(R('scores'), s => { scores = s.val() || {}; side(); });
 let ROOMD = {}, pkView = null;
-onValue(R('room'), s => { ROOMD = s.val() || {}; });
+let RAW = {game:'lobby'};
+function effState(){ return ((RAW.game || 'lobby') === 'lobby' && !PK.done(ROOMD, now(), 8000)) ? {game:'room', phase:'live', round:'auto'} : RAW; }
+function syncState(){ const n = effState(); if (JSON.stringify(n) === JSON.stringify(ST)) return; ST = n; stageKey = ''; }
+onValue(R('room'), s => { ROOMD = s.val() || {}; syncState(); });
 onValue(R('state'), s => {
-  ST = normState(s.val());
+  RAW = normState(s.val()); ST = effState();
   const key = (PLAY_GAMES.includes(ST.game) && ST.round) ? ST.game + '/' + ST.round : '';
   if (key !== playKey){
     if (playUnsub){ playUnsub(); playUnsub = null; }
@@ -929,6 +933,7 @@ function build(){
 }
 
 function tick(){
+  syncState();
   if (!stageKey){ stageKey = '1'; $('stage').innerHTML = build(); side(); if ($('pkCv')) pkView = PK.mount($('pkCv'), {}); }
   if (ST.game === 'room' && pkView && $('pkCv')){ pkView.set(ROOMD, now()); const fly = pkView.flyName(); const shown = Object.assign({}, ROOMD, {rooms: Object.fromEntries(PK.rooms(ROOMD).map((r, i) => ['r' + i, r.filter(n => n !== fly)]))}); const html = '<h2>방 배정</h2>' + PK.resultRows(shown, ''); if ($('pkRes').dataset.h !== html){ $('pkRes').dataset.h = html; $('pkRes').innerHTML = html; } }
   const stage = $('stage');
