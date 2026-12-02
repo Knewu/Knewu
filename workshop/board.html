@@ -5,11 +5,12 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>큰 화면 — 상임위원 워크숍</title>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700;900&display=swap" rel="stylesheet">
 <style>
-:root{--ivory:#F5F2EA;--navy:#13234A;--panel:#1C2F5C;--line:#2C4176;--sub:#A9B3C7;--accent:#E8623A;--gold:#F2B544;--ink:#0C1834}
+:root{--ivory:#1A2332;--navy:#F5F2EC;--panel:#fff;--line:#E5E1D8;--sub:#6B7280;--accent:#B8341B;--gold:#1A6BB8;--ink:#fff}
 *{box-sizing:border-box}
 html,body{margin:0;height:100%}
-body{font-family:'Pretendard Variable',Pretendard,-apple-system,sans-serif;background:var(--navy);color:var(--ivory);overflow:hidden;font-size:1.6vh}
+body{font-family:"Noto Sans KR",'Pretendard Variable',Pretendard,-apple-system,sans-serif;background:var(--navy);color:var(--ivory);overflow:hidden;font-size:1.6vh}
 .wrap{height:100vh;display:flex;flex-direction:column;padding:4vh 4vw 3vh;gap:3vh}
 .top{display:flex;justify-content:space-between;align-items:flex-end}
 .org{font-size:2vh;font-weight:700;letter-spacing:.2em;color:var(--sub)}
@@ -31,6 +32,12 @@ body{font-family:'Pretendard Variable',Pretendard,-apple-system,sans-serif;backg
 .strike{text-decoration:line-through;color:var(--sub)}
 .foot{font-size:2vh;color:var(--sub)}
 .list{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:3vw}
+.wrap{padding-top:0}
+.top{background:#1A2332;color:#fff;margin:0 -4vw;padding:3vh 4vw 2.4vh}
+.top .org{color:rgba(255,255,255,.65);letter-spacing:.05em;font-weight:500}
+.top .sub{color:rgba(255,255,255,.7)}
+.gauge .mid{background:#1A2332}
+.stage.lit{--ivory:#fff;--ink:#1A2332;--sub:rgba(255,255,255,.85);--panel:rgba(0,0,0,.2);--line:rgba(255,255,255,.3);--gold:#FFE08A;--accent:#FFD0C4;color:#fff}
 </style>
 </head>
 <body>
@@ -63,7 +70,7 @@ const db = getDatabase(app);
 
 // ===== 공통 (host / index / board 동일) =====
 const ROOT = 'workshop_2026';
-const TEAM_COLORS = {1:'#E8623A',2:'#58A6F0',3:'#F2B544',4:'#3FC1A0'};
+const TEAM_COLORS = {1:'#C8452A',2:'#1A6BB8',3:'#A86A12',4:'#1F8A70'};
 const DEFAULT_TEAM_NAMES = {1:'1팀',2:'2팀',3:'3팀',4:'4팀'};
 const NUNCHI_WINDOW = 300;   // ms 안에 같이 누르면 동시
 const MUGUNG_GRACE = 250;    // 빨간불 받은 직후 봐주는 시간(ms)
@@ -800,19 +807,19 @@ const PK = (() => {
 .pk-cab{border-radius:18px;padding:7px;background:#0C1320;box-shadow:0 8px 20px rgba(0,0,0,.35)}
 .pk-cab canvas{display:block;width:100%;border-radius:12px;touch-action:none}
 .pk-ctl{display:flex;gap:10px;align-items:stretch}
-.pk-msg{flex:1;border-radius:12px;background:#fff;color:#1A2332;padding:10px 14px;font-size:15px;line-height:1.45;font-weight:700;display:flex;align-items:center}
-.pk-plunger{width:86px;flex:none;border-radius:12px;background:#fff;position:relative;height:132px;touch-action:none;cursor:grab}
+.pk-msg{border:1px solid #E5E1D8;flex:1;border-radius:12px;background:#fff;color:#1A2332;padding:10px 14px;font-size:15px;line-height:1.45;font-weight:700;display:flex;align-items:center}
+.pk-plunger{border:1px solid #E5E1D8;width:86px;flex:none;border-radius:12px;background:#fff;position:relative;height:132px;touch-action:none;cursor:grab}
 .pk-slot{position:absolute;left:50%;top:10px;bottom:10px;width:10px;margin-left:-5px;border-radius:6px;background:#E5E1D8}
 .pk-spring{position:absolute;left:50%;top:10px;width:18px;margin-left:-9px;height:20px;background:repeating-linear-gradient(#cfd5dc 0 2px,#7b8494 2px 5px);border-radius:3px}
 .pk-knob{position:absolute;left:50%;top:22px;width:56px;height:56px;margin-left:-28px;border-radius:50%;background:#B8341B;box-shadow:0 4px 8px rgba(184,52,27,.4),inset 0 -3px 4px rgba(0,0,0,.25),inset 0 2px 3px rgba(255,255,255,.3);display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:700;color:#fff;text-align:center;line-height:1.2}
 .pk-plunger.off{opacity:.4;cursor:default}
-.pk-tray{border-radius:12px;background:#fff;padding:10px 10px 8px}
+.pk-tray{border:1px solid #E5E1D8;border-radius:12px;background:#fff;padding:10px 10px 8px}
 .pk-tray-h{display:flex;justify-content:space-between;font-size:12px;color:#6B7280;font-weight:500;margin:0 2px 8px}
 .pk-balls{display:flex;flex-wrap:wrap;gap:6px;min-height:40px}
 .pk-ball{width:40px;height:40px;border-radius:50%;border:none;padding:0;font-size:11px;font-weight:900;color:#1c1c20;font-family:inherit;background:radial-gradient(circle at 32% 28%,#fff 0%,#e9edf2 14%,#aab2bd 48%,#5d6672 82%,#3b424c 100%);box-shadow:0 2px 4px rgba(26,35,50,.35),inset 0 -2px 3px rgba(0,0,0,.3)}
 .pk-ball.w{color:#3a130c;background:radial-gradient(circle at 32% 28%,#fff 0%,#ffe1cf 14%,#e39a78 48%,#a2553a 82%,#6e3220 100%)}
 .pk-ball.sel{outline:3px solid #B8341B;outline-offset:2px}
-.pk-final{border-radius:12px;background:#fff;color:#1A2332;padding:6px 14px 8px}
+.pk-final{border:1px solid #E5E1D8;border-radius:12px;background:#fff;color:#1A2332;padding:6px 14px 8px}
 .pk-final h2{margin:10px 0 6px;font-size:16px;font-weight:700}
 .pk-r{display:flex;gap:10px;padding:10px 0;border-bottom:1px solid #EEEBE4;font-size:15px;align-items:center}
 .pk-r:last-child{border-bottom:none}
@@ -912,7 +919,7 @@ function build(){
   if (g === 'ennea') return `<div style="font-size:5vh;font-weight:900">각자 폰으로 성향 테스트 중</div><div class="huge" id="bEnN" style="font-size:11vh;color:var(--gold)">0</div><div class="sub" style="text-align:center">명 완료 · 끝나면 사회자가 팀을 발표해요</div><div class="list" id="bList" style="font-size:2vh"></div>`;
   if (g === 'piano' || g === 'bomb') return `<div class="huge" id="bClock" style="font-size:10vh">준비</div><div id="bTeamsLive"></div>`;
   if (g === 'draw') return `<div style="display:flex;gap:2.4vw;height:100%;align-items:center">
-    <canvas id="bCv" style="height:56vh;width:56vh;border-radius:2vh;background:#F5F2EA;flex:none"></canvas>
+    <canvas id="bCv" style="height:56vh;width:56vh;border-radius:2vh;background:#fff;border:1px solid var(--line);flex:none"></canvas>
     <div style="flex:1;min-width:0"><div style="font-size:3vh;font-weight:900;color:${teamColor(ST.team)}">${esc(teamName(cfg,ST.team))} 그리는 중</div>
       <div id="bDWho" style="font-size:3.4vh;font-weight:700;margin:1vh 0"></div><div class="huge" id="bDTime" style="font-size:9vh;text-align:left"></div><div id="bDFeed" style="margin-top:2vh"></div></div></div>`;
   if (g === 't10') return `<div class="huge" id="bT10">0.00</div><div class="sub" style="text-align:center">3초 뒤에 숫자가 사라져요 · 딱 10초에!</div><div class="list" id="bList"></div>`;
@@ -925,7 +932,7 @@ function tick(){
   if (!stageKey){ stageKey = '1'; $('stage').innerHTML = build(); side(); if ($('pkCv')) pkView = PK.mount($('pkCv'), {}); }
   if (ST.game === 'room' && pkView && $('pkCv')){ pkView.set(ROOMD, now()); const fly = pkView.flyName(); const shown = Object.assign({}, ROOMD, {rooms: Object.fromEntries(PK.rooms(ROOMD).map((r, i) => ['r' + i, r.filter(n => n !== fly)]))}); const html = '<h2>방 배정</h2>' + PK.resultRows(shown, ''); if ($('pkRes').dataset.h !== html){ $('pkRes').dataset.h = html; $('pkRes').innerHTML = html; } }
   const stage = $('stage');
-  stage.style.background = '';
+  stage.style.background = ''; stage.classList.remove('lit');
   if (ST.phase !== 'live') return;
   const t = now();
   if (ST.game === 'tug' && $('bTimer')){
@@ -945,7 +952,7 @@ function tick(){
   if (ST.game === 'mugung' && $('bSign')){
     const red = mugLight(ST, t).light === 'red', pre = t < ST.startAt;
     $('bSign').textContent = pre ? Math.ceil((ST.startAt - t)/1000) : (red ? '멈춰!' : '무궁화 꽃이 피었습니다');
-    if (!pre) stage.style.background = red ? '#A8231C' : '#1E7A4C';
+    if (!pre){ stage.style.background = red ? '#A8231C' : '#1E7A4C'; stage.classList.add('lit'); }
     const rows = rankMugung(ST.alive || [], play, ST.goal);
     $('bList').innerHTML = rows.slice(0,12).map(r => `<div class="row"><span class="num" style="color:var(--ivory)">${r.rank||'-'}</span>
       <span style="flex:1;font-weight:700" class="${r.out?'strike':''}">${esc(playerName(players,r.pid))}</span><span>${r.out?'탈락':(r.fin!=null?'골인':r.p + '/' + ST.goal)}</span></div>`).join('');

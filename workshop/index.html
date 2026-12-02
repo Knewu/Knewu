@@ -7,16 +7,16 @@
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700;900&display=swap" rel="stylesheet">
 <style>
-:root{--ivory:#F5F2EA;--navy:#13234A;--panel:#1C2F5C;--line:#2C4176;--sub:#A9B3C7;--accent:#E8623A;--gold:#F2B544;--ink:#0C1834}
+:root{--ivory:#1A2332;--navy:#F5F2EC;--panel:#fff;--line:#E5E1D8;--sub:#6B7280;--accent:#B8341B;--gold:#1A6BB8;--ink:#fff}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 html,body{margin:0;min-height:100%}
-body{font-family:'Pretendard Variable',Pretendard,-apple-system,sans-serif;background:var(--navy);color:var(--ivory);
+body{font-family:"Noto Sans KR",'Pretendard Variable',Pretendard,-apple-system,sans-serif;background:var(--navy);color:var(--ivory);
   min-height:100dvh;-webkit-user-select:none;user-select:none;touch-action:manipulation;transition:background .15s}
-body.green{background:#1E7A4C} body.red{background:#A8231C}
+body.green{background:#1E7A4C;--ivory:#fff;--ink:#1A2332;--sub:rgba(255,255,255,.85);--panel:rgba(0,0,0,.2);--line:rgba(255,255,255,.3);--gold:#FFE08A;--accent:#FFD0C4} body.red{background:#A8231C;--ivory:#fff;--ink:#1A2332;--sub:rgba(255,255,255,.85);--panel:rgba(0,0,0,.2);--line:rgba(255,255,255,.3);--gold:#FFE08A;--accent:#FFD0C4}
 button{font-family:inherit;cursor:pointer}
-header{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:14px 18px;border-bottom:1px solid rgba(245,242,234,.15)}
-.h-org{font-size:11px;font-weight:700;letter-spacing:.18em;color:var(--sub)}
-body.green .h-org,body.red .h-org,body.green .muted,body.red .muted{color:rgba(245,242,234,.88)}
+header{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:16px 18px 14px;background:#1A2332;color:#fff}
+.h-org{font-size:11px;font-weight:500;letter-spacing:.3px;color:rgba(255,255,255,.65)}
+body.green .muted,body.red .muted{color:rgba(255,255,255,.88)}
 .h-title{font-size:16px;font-weight:900;margin-top:2px}
 .chip{font-size:12px;font-weight:700;padding:6px 12px;border-radius:99px;background:var(--line);color:var(--ivory);white-space:nowrap}
 main{max-width:480px;margin:0 auto;padding:18px 16px 32px;display:flex;flex-direction:column;gap:14px;min-height:calc(100dvh - 68px)}
@@ -38,7 +38,7 @@ main{max-width:480px;margin:0 auto;padding:18px 16px 32px;display:flex;flex-dire
 .gauge{position:relative;height:26px;border-radius:99px;overflow:hidden}
 .gauge .fill{height:100%;transition:width .15s linear}
 .gauge .mid{position:absolute;top:0;left:50%;width:3px;height:100%;background:var(--ink)}
-.bar{height:14px;border-radius:99px;background:rgba(12,24,52,.45);overflow:hidden}
+.bar{height:14px;border-radius:99px;background:var(--line);overflow:hidden}
 .bar>div{height:100%;background:var(--ivory);transition:width .1s}
 .row{display:flex;align-items:center;gap:12px;padding:9px 0;border-bottom:1px solid var(--line);font-size:15px}
 .row:last-child{border-bottom:none}
@@ -48,10 +48,10 @@ main{max-width:480px;margin:0 auto;padding:18px 16px 32px;display:flex;flex-dire
 .badge{font-size:12px;font-weight:700;padding:4px 8px;border-radius:99px;background:var(--accent);color:var(--ink);white-space:nowrap}
 .banner{padding:18px;border-radius:20px;text-align:center;color:var(--ink);font-size:30px;font-weight:900}
 input.field{width:100%;padding:16px;border-radius:14px;border:2px solid var(--line);background:var(--panel);color:var(--ivory);font-size:18px;font-family:inherit;-webkit-user-select:text;user-select:text}
-#cd{position:fixed;inset:0;background:rgba(12,24,52,.92);display:none;flex-direction:column;align-items:center;justify-content:center;z-index:50;gap:10px}
+#cd{position:fixed;inset:0;background:rgba(26,35,50,.94);color:#fff;display:none;flex-direction:column;align-items:center;justify-content:center;z-index:50;gap:10px}
 #cd.show{display:flex}
 #cd .n{font-size:150px;font-weight:900;line-height:1}
-.err{color:#FFB4A8;font-size:13px;min-height:20px}
+.err{color:#B8341B;font-size:13px;min-height:20px}
 body.flash{background:#7A1E18 !important}
 .seqgrid{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:6px}
 .schip{height:40px;border-radius:10px;color:var(--ink);font-weight:900;font-size:14px;display:flex;align-items:center;justify-content:center}
@@ -103,6 +103,17 @@ body.gate main{padding:0;gap:0;max-width:440px;min-height:100dvh}
 .g-pk.on small{color:rgba(255,255,255,.7)}
 .g-pk:disabled{opacity:.45}
 .g-note{font-size:12px;color:#6B7280;line-height:1.6;text-align:center;min-height:20px}
+#cd .muted{color:rgba(255,255,255,.7)}
+.card{border-radius:12px}
+.btn{border-radius:12px;font-weight:700}
+.sec-t{letter-spacing:.04em}
+.pbtn,.schip,.bigbtn{color:#1A2332}
+.pbtn{border-color:#1A2332}
+.cv{background:#fff;border:1px solid var(--line)}
+.timer{background:#1A2332}
+.gauge .mid{background:#1A2332}
+.pen{border-color:#9CA3AF}
+.strike{color:#9CA3AF}
 </style>
 </head>
 <body>
@@ -131,7 +142,7 @@ const db = getDatabase(app);
 
 // ===== 공통 (host / index / board 동일) =====
 const ROOT = 'workshop_2026';
-const TEAM_COLORS = {1:'#E8623A',2:'#58A6F0',3:'#F2B544',4:'#3FC1A0'};
+const TEAM_COLORS = {1:'#C8452A',2:'#1A6BB8',3:'#A86A12',4:'#1F8A70'};
 const DEFAULT_TEAM_NAMES = {1:'1팀',2:'2팀',3:'3팀',4:'4팀'};
 const NUNCHI_WINDOW = 300;   // ms 안에 같이 누르면 동시
 const MUGUNG_GRACE = 250;    // 빨간불 받은 직후 봐주는 시간(ms)
@@ -868,19 +879,19 @@ const PK = (() => {
 .pk-cab{border-radius:18px;padding:7px;background:#0C1320;box-shadow:0 8px 20px rgba(0,0,0,.35)}
 .pk-cab canvas{display:block;width:100%;border-radius:12px;touch-action:none}
 .pk-ctl{display:flex;gap:10px;align-items:stretch}
-.pk-msg{flex:1;border-radius:12px;background:#fff;color:#1A2332;padding:10px 14px;font-size:15px;line-height:1.45;font-weight:700;display:flex;align-items:center}
-.pk-plunger{width:86px;flex:none;border-radius:12px;background:#fff;position:relative;height:132px;touch-action:none;cursor:grab}
+.pk-msg{border:1px solid #E5E1D8;flex:1;border-radius:12px;background:#fff;color:#1A2332;padding:10px 14px;font-size:15px;line-height:1.45;font-weight:700;display:flex;align-items:center}
+.pk-plunger{border:1px solid #E5E1D8;width:86px;flex:none;border-radius:12px;background:#fff;position:relative;height:132px;touch-action:none;cursor:grab}
 .pk-slot{position:absolute;left:50%;top:10px;bottom:10px;width:10px;margin-left:-5px;border-radius:6px;background:#E5E1D8}
 .pk-spring{position:absolute;left:50%;top:10px;width:18px;margin-left:-9px;height:20px;background:repeating-linear-gradient(#cfd5dc 0 2px,#7b8494 2px 5px);border-radius:3px}
 .pk-knob{position:absolute;left:50%;top:22px;width:56px;height:56px;margin-left:-28px;border-radius:50%;background:#B8341B;box-shadow:0 4px 8px rgba(184,52,27,.4),inset 0 -3px 4px rgba(0,0,0,.25),inset 0 2px 3px rgba(255,255,255,.3);display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:700;color:#fff;text-align:center;line-height:1.2}
 .pk-plunger.off{opacity:.4;cursor:default}
-.pk-tray{border-radius:12px;background:#fff;padding:10px 10px 8px}
+.pk-tray{border:1px solid #E5E1D8;border-radius:12px;background:#fff;padding:10px 10px 8px}
 .pk-tray-h{display:flex;justify-content:space-between;font-size:12px;color:#6B7280;font-weight:500;margin:0 2px 8px}
 .pk-balls{display:flex;flex-wrap:wrap;gap:6px;min-height:40px}
 .pk-ball{width:40px;height:40px;border-radius:50%;border:none;padding:0;font-size:11px;font-weight:900;color:#1c1c20;font-family:inherit;background:radial-gradient(circle at 32% 28%,#fff 0%,#e9edf2 14%,#aab2bd 48%,#5d6672 82%,#3b424c 100%);box-shadow:0 2px 4px rgba(26,35,50,.35),inset 0 -2px 3px rgba(0,0,0,.3)}
 .pk-ball.w{color:#3a130c;background:radial-gradient(circle at 32% 28%,#fff 0%,#ffe1cf 14%,#e39a78 48%,#a2553a 82%,#6e3220 100%)}
 .pk-ball.sel{outline:3px solid #B8341B;outline-offset:2px}
-.pk-final{border-radius:12px;background:#fff;color:#1A2332;padding:6px 14px 8px}
+.pk-final{border:1px solid #E5E1D8;border-radius:12px;background:#fff;color:#1A2332;padding:6px 14px 8px}
 .pk-final h2{margin:10px 0 6px;font-size:16px;font-weight:700}
 .pk-r{display:flex;gap:10px;padding:10px 0;border-bottom:1px solid #EEEBE4;font-size:15px;align-items:center}
 .pk-r:last-child{border-bottom:none}
@@ -995,8 +1006,8 @@ function renderHeader(){
   chip.style.display = '';
   const t = Number(m.team)||0;
   chip.textContent = m.name + (t ? ' · ' + teamName(cfg, t) : '');
-  chip.style.background = t ? teamColor(t) : 'var(--line)';
-  chip.style.color = t ? 'var(--ink)' : 'var(--ivory)';
+  chip.style.background = t ? teamColor(t) : '#E5E1D8';
+  chip.style.color = t ? '#fff' : '#1A2332';
 }
 
 function screenKeyNow(){
@@ -1511,7 +1522,7 @@ function setupCanvas(){
   cv.style.width = w + 'px'; cv.style.height = w + 'px';
   cv.width = Math.round(w * dpr); cv.height = Math.round(w * dpr);
   D.ctx = cv.getContext('2d'); D.size = cv.width; D.drawn = new Set();
-  D.ctx.fillStyle = '#F5F2EA'; D.ctx.fillRect(0, 0, D.size, D.size);
+  D.ctx.fillStyle = '#FFFFFF'; D.ctx.fillRect(0, 0, D.size, D.size);
   if (drawRole() === 'drawer'){
     cv.addEventListener('pointerdown', drawDown, {passive:false});
     cv.addEventListener('pointermove', drawMove, {passive:false});
@@ -1681,7 +1692,7 @@ function tickBomb(){
   if (bw){
     const b = myBomb(), wc = d.wc || {};
     bw.innerHTML = b.wires.map((c,i) => `<div style="display:flex;align-items:center;gap:10px;margin:6px 0"><span class="muted" style="width:14px">${i+1}</span>
-      <div style="flex:1;height:14px;border-radius:99px;background:${WIRE_HEX[c]};${wc[i]?'opacity:.25;':''}${c==='검정'?'border:1px solid #5A6B95;':''}"></div>
+      <div style="flex:1;height:14px;border-radius:99px;background:${WIRE_HEX[c]};${wc[i]?'opacity:.25;':''}border:1px solid #9CA3AF;"></div>
       <span class="muted" style="width:30px">${c}</span><button class="sm" data-wire="${i}" ${wc[i]||d.w||over?'disabled':''}>${wc[i]?'잘림':'자르기'}</button></div>`).join('') + (d.w ? '<div class="gold" style="font-weight:700">전선 해체 완료</div>' : '');
     const ki = $('bKeyProg'); if (ki) ki.textContent = d.ks ? '해체 완료' : (Number(d.k)||0) + ' / 4';
     const order = keypadOrder(b.keys), k = Number(d.k)||0;
