@@ -557,9 +557,10 @@ const PK = (() => {
   }
   function waiting(room){ const done = new Set([].concat(...rooms(room))); return ROOM_PEOPLE.filter(n => !done.has(n)); }
   function roomOf(room, name){ return rooms(room).findIndex(r => r.includes(name)); }
-  function flying(room, tnow){ const c = room && room.cur; return !!(c && tnow < c.at + c.dur + LOCK); }
+  function lastLand(room){ let m = 0; const f = (room && room.fl) || {}; for (const k in f){ const c = f[k]; if (c && c.at + c.dur > m) m = c.at + c.dur; } return m; }
+  function flying(room, tnow){ return tnow < lastLand(room) + LOCK; }
   // 16개가 다 떨어지고 linger(ms)만큼 지났는지
-  function done(room, tnow, linger){ if (!room || !room.seed || waiting(room).length) return false; const c = room.cur; return !c || tnow > c.at + c.dur + LOCK + (linger || 0); }
+  function done(room, tnow, linger){ if (!room || !room.seed || waiting(room).length) return false; return tnow > lastLand(room) + LOCK + (linger || 0); }
   function target(room, name, rnd){
     const p = plan(room.seed), rs = rooms(room);
     if (PAIR.includes(name)) return p.pair;
@@ -618,13 +619,13 @@ const PK = (() => {
     if (!room || !room.seed) room = {seed: 's' + Math.floor(rnd() * 1e9).toString(36) + Math.floor(tnow).toString(36), seq: 0};
     if (!ROOM_PEOPLE.includes(name)) return {err: 'who'};
     if (roomOf(room, name) >= 0) return {err: 'dup'};
-    if (flying(room, tnow)) return {err: 'busy'};
     const t = target(room, name, rnd); if (t < 0) return {err: 'full'};
     const rs = rooms(room), stack = rs[t].length;
     const L = findLaunch(t, Math.max(.15, Math.min(1, power || .6)), stack, rnd);
     const cur = L ? {n: name, x: L.x, vx: L.vx, vy: L.vy, s: t, st: stack, at: tnow, dur: Math.round(HOLD + L.steps * DT * 1000)}
                   : {n: name, x: SW * (t + .5), vx: 0, vy: 150, s: t, st: stack, at: tnow, dur: 3500, steer: 1};
-    const nr = Object.assign({}, room, {seq: (Number(room.seq) || 0) + 1, cur, rooms: Object.assign({}, room.rooms || {})});
+    const nr = Object.assign({}, room, {seq: (Number(room.seq) || 0) + 1, fl: Object.assign({}, room.fl || {}), rooms: Object.assign({}, room.rooms || {})});
+    nr.fl[name] = cur;
     nr.rooms['r' + t] = rs[t].concat([name]);
     return {room: nr, slot: t};
   }
@@ -707,37 +708,37 @@ const PK = (() => {
     const ctx = cv.getContext('2d'), bg = document.createElement('canvas');
     const dpr = Math.min(3, window.devicePixelRatio || 1);
     cv.width = W * dpr; cv.height = H * dpr; cv.style.aspectRatio = W + ' / ' + H; bg.width = cv.width; bg.height = cv.height;
-    const V = {room: null, seed: null, seq: null, fly: null, lamps: Array(NS).fill(0), chute: W / 2, chuteTo: W / 2, sparks: [], t: 0, first: true, alive: true};
-    let last = 0, acc = 0, seen = false;
-    function settle(){
-      const f = V.fly; if (!f) return; V.fly = null; V.lamps[f.s] = 1;
-      const pair = rooms(V.room)[f.s] || [];
-      if (!f.quiet){ if (pair.length === 2){ chime(true); buzz([60, 40, 120]); } else { chime(false); buzz(40); } }
+    // 여러 구슬이 동시에 떨어질 수 있음. 구슬끼리는 부딪치지 않고 각자 정해진 길로 떨어짐
+    const V = {room: null, seed: null, flies: [], started: new Set(), order: Array.from({length: NS}, () => []), lamps: Array(NS).fill(0), chute: W / 2, chuteTo: W / 2, sparks: [], t: 0, first: true, alive: true};
+    let last = 0, seen = false;
+    function settle(f){
+      V.flies.splice(V.flies.indexOf(f), 1); V.lamps[f.s] = 1;
+      if (!V.order[f.s].includes(f.n)) V.order[f.s].push(f.n);
+      const pair = V.order[f.s];
+      if (pair.length === 2){ chime(true); buzz([60, 40, 120]); } else { chime(false); buzz(40); }
       if (opts.onSettle) opts.onSettle(f.n, f.s, pair);
     }
-    function start(c){
-      if (V.fly) { V.fly.quiet = true; settle(); }
-      V.chuteTo = c.x; acc = 0;
-      V.fly = {n: c.n, s: c.s, hold: HOLD, b: newBall(c.x, c.vx, c.vy, c.st), steer: !!c.steer, tx: SW * (c.s + .5)};
-      if (opts.onLaunch) opts.onLaunch(c.n);
+    function start(c, name){
+      V.chuteTo = c.x;
+      V.flies.push({n: name, s: c.s, hold: HOLD, acc: 0, x0: c.x, b: newBall(c.x, c.vx, c.vy, c.st), steer: !!c.steer, tx: SW * (c.s + .5)});
     }
     function set(room, tnow){
       room = room || {};
-      if (room.seed !== V.seed){ V.seed = room.seed; V.fly = null; V.seq = null; V.first = true; V.lamps.fill(0); drawStatic(bg.getContext('2d'), dpr, room.seed ? plan(room.seed).kind : Array(NS).fill('m')); }
+      if (room.seed !== V.seed){ V.seed = room.seed; V.flies = []; V.started = new Set(); V.order = Array.from({length: NS}, () => []); V.first = true; V.lamps.fill(0); }
       V.room = room;
-      const seq = Number(room.seq) || 0, c = room.cur;
-      if (seq !== V.seq){
-        if (c && V.seq !== null && seq > V.seq) start(c);
-        else if (c && V.first && tnow < c.at + c.dur) start(c);
-        else if (V.fly && (!c || c.n !== V.fly.n)) V.fly = null;
-        V.seq = seq;
+      const rs = rooms(room), fl = room.fl || {};
+      for (let i = 0; i < NS; i++) for (const n of rs[i]){
+        if (V.started.has(n)) continue;
+        V.started.add(n);
+        const c = fl[n];
+        if (c && !(V.first && tnow >= c.at + c.dur)) start(c, n);
+        else V.order[i].push(n);
       }
       V.first = false;
     }
     function frame(){
       ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.drawImage(bg, 0, 0); ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      const rs = rooms(V.room), fn = V.fly ? V.fly.n : null, me = opts.me ? opts.me() : null;
-      const shown = rs.map(r => r.filter(n => n !== fn));
+      const me = opts.me ? opts.me() : null, shown = V.order;
       for (let i = 0; i < NS; i++){
         const x = i * SW + SW / 2, y = DIV_TOP - 9, n = shown[i].length, on = n === 2, lit = V.lamps[i];
         if (on || lit > 0){
@@ -750,32 +751,35 @@ const PK = (() => {
         if (V.lamps[i] > 0) V.lamps[i] = Math.max(0, V.lamps[i] - .02);
       }
       for (let i = 0; i < NS; i++) shown[i].forEach((nm, j) => drawBall(ctx, i * SW + SW / 2 + (j ? 1.5 : -1.5), FLOOR - BR - j * (2 * BR + 1), nm, false, nm === me));
-      V.chute += (V.chuteTo - V.chute) * .18;
+      V.chute += (V.chuteTo - V.chute) * .25;
       const cx = V.chute;
       const cg = ctx.createLinearGradient(cx - 20, 0, cx + 20, 0); cg.addColorStop(0, '#7a5a1f'); cg.addColorStop(.5, '#f6dc94'); cg.addColorStop(1, '#7a5a1f');
       ctx.fillStyle = cg; ctx.beginPath(); ctx.moveTo(cx - 20, 14); ctx.lineTo(cx + 20, 14); ctx.lineTo(cx + 15, 44); ctx.lineTo(cx - 15, 44); ctx.closePath(); ctx.fill();
       ctx.fillStyle = '#1a0d05'; rrect(ctx, cx - 12, 30, 24, 14, 4); ctx.fill();
-      if (V.fly && V.fly.hold > 0) drawBall(ctx, cx, 30, V.fly.n, false, V.fly.n === me);
       for (let i = V.sparks.length - 1; i >= 0; i--){
         const s = V.sparks[i]; s.a -= .07; if (s.a <= 0){ V.sparks.splice(i, 1); continue; }
         ctx.strokeStyle = 'rgba(255,236,170,' + s.a + ')'; ctx.lineWidth = 1.6; ctx.beginPath(); ctx.arc(s.x, s.y, PR + 3 + (1 - s.a) * 9, 0, 6.2832); ctx.stroke();
       }
-      if (V.fly && V.fly.hold <= 0) drawBall(ctx, V.fly.b.x, V.fly.b.y, V.fly.n, true, V.fly.n === me);
+      const fs = V.flies.slice().sort((p, q) => (p.n === me) - (q.n === me));   // 내 구슬을 맨 위에
+      for (const f of fs){ if (f.hold > 0) drawBall(ctx, f.x0, 30, f.n, false, f.n === me); else drawBall(ctx, f.b.x, f.b.y, f.n, true, f.n === me); }
       const gl = ctx.createLinearGradient(0, 0, W, H * .7); gl.addColorStop(0, 'rgba(255,255,255,.10)'); gl.addColorStop(.28, 'rgba(255,255,255,.02)'); gl.addColorStop(.3, 'rgba(255,255,255,0)');
       ctx.fillStyle = gl; ctx.fillRect(0, 0, W, H);
     }
     function advance(dt){
       V.t += dt;
-      const f = V.fly; if (!f) return;
-      if (f.hold > 0){ f.hold -= dt * 1000; return; }
-      const b = f.b; acc += dt; let n = 0;
-      while (acc >= DT && !b.done && n++ < 4000){
-        acc -= DT; const hits = [];
-        if (f.steer && b.slot < 0) b.vx += (f.tx - b.x) * 6 * DT;
-        step(b, hits);
-        for (const h of hits){ if (!h.floor) V.sparks.push({x: h.x, y: h.y, a: Math.min(1, h.v / 380)}); tickSnd(h); }
+      for (const f of V.flies.slice()){
+        if (f.hold > 0){ f.hold -= dt * 1000; continue; }
+        const b = f.b; f.acc += dt; let n = 0;
+        while (f.acc >= DT && !b.done && n++ < 4000){
+          f.acc -= DT; const hits = [], was = b.slot;
+          if (f.steer && b.slot < 0) b.vx += (f.tx - b.x) * 6 * DT;
+          step(b, hits);
+          // 칸에 들어서는 순간, 먼저 와 있는 구슬 수만큼 위에 쌓임
+          if (was < 0 && b.slot >= 0){ b.slot = f.s; b.stack = V.order[f.s].length + V.flies.filter(o => o !== f && o.s === f.s && o.b.slot >= 0).length; }
+          for (const h of hits){ if (!h.floor) V.sparks.push({x: h.x, y: h.y, a: Math.min(1, h.v / 380)}); tickSnd(h); }
+        }
+        if (b.done) settle(f);
       }
-      if (b.done) settle();
     }
     function loop(ts){
       if (!V.alive) return;
@@ -785,7 +789,7 @@ const PK = (() => {
     }
     drawStatic(bg.getContext('2d'), dpr, Array(NS).fill('m'));
     requestAnimationFrame(loop);
-    return {set, busy: () => !!V.fly, flyName: () => V.fly ? V.fly.n : null, stop: () => { V.alive = false; }, skip: ms => { let left = ms / 1000; while (left > 0){ advance(Math.min(.05, left)); left -= .05; } }};
+    return {set, busy: () => V.flies.length > 0, flyNames: () => V.flies.map(f => f.n), stop: () => { V.alive = false; }, };
   }
 
   // 손잡이: 아래로 당겼다 놓으면 fire(세기 0~1)
@@ -935,7 +939,7 @@ function build(){
 function tick(){
   syncState();
   if (!stageKey){ stageKey = '1'; $('stage').innerHTML = build(); side(); if ($('pkCv')) pkView = PK.mount($('pkCv'), {}); }
-  if (ST.game === 'room' && pkView && $('pkCv')){ pkView.set(ROOMD, now()); const fly = pkView.flyName(); const shown = Object.assign({}, ROOMD, {rooms: Object.fromEntries(PK.rooms(ROOMD).map((r, i) => ['r' + i, r.filter(n => n !== fly)]))}); const html = '<h2>방 배정</h2>' + PK.resultRows(shown, ''); if ($('pkRes').dataset.h !== html){ $('pkRes').dataset.h = html; $('pkRes').innerHTML = html; } }
+  if (ST.game === 'room' && pkView && $('pkCv')){ pkView.set(ROOMD, now()); const fly = pkView.flyNames(); const shown = Object.assign({}, ROOMD, {rooms: Object.fromEntries(PK.rooms(ROOMD).map((r, i) => ['r' + i, r.filter(n => !fly.includes(n))]))}); const html = '<h2>방 배정</h2>' + PK.resultRows(shown, ''); if ($('pkRes').dataset.h !== html){ $('pkRes').dataset.h = html; $('pkRes').innerHTML = html; } }
   const stage = $('stage');
   stage.style.background = ''; stage.classList.remove('lit');
   if (ST.phase !== 'live') return;
