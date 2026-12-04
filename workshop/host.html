@@ -83,6 +83,7 @@ main{max-width:520px;margin:0 auto;padding:14px 16px;display:flex;flex-direction
   <button data-tab="team">팀·인원</button>
   <button data-tab="score">점수</button>
 </div>
+<div id="presBar" style="display:none;margin:0 16px;padding:9px 12px;border-radius:10px;font-size:13px;font-weight:700"></div>
 <main id="main"></main>
 </div>
 
@@ -891,8 +892,18 @@ let players = {}, cfg = {}, scores = {}, ST = {game:'lobby'}, offset = 0;
 let play = {}, playKey = '', playUnsub = null;
 let TAB = 'run', screenKey = '', finalizing = false;
 let ROOMD = {}, pkView = null, pkSel = ROOM_HOST, pkErr = '', pkErrAt = 0;
+let PRES = {};
+// 화면이 꺼졌거나 20초 넘게 신호가 없는 참가자
+function offPeople(){ const t = now(); return Object.keys(players).filter(k => !(PRES[k] && t - PRES[k] < 20000)).map(k => players[k].name); }
+function presTick(){
+  const el = $('presBar'); if (!el) return;
+  const n = Object.keys(players).length; if (!started || !n){ el.style.display = 'none'; return; }
+  const off = offPeople();
+  const txt = off.length ? '화면 꺼진 사람 ' + off.length + '명: ' + off.join(' · ') : n + '명 모두 화면 켜짐';
+  if (el.textContent !== txt){ el.textContent = txt; el.style.display = ''; el.style.background = off.length ? '#FBEBEB' : '#E5F4E4'; el.style.color = off.length ? '#B8341B' : '#1F6B3A'; }
+}
 let RAW = {game:'lobby'}, menuForce = false, roomSetup = false, advBusy = false, pkPending = null;
-const FLOW = ['ennea','tug','bomb','draw','piano','nunchi','mugung','t10','minor','chicken'];
+const FLOW = ['ennea','tug','nunchi','piano','mugung','draw','bomb','chicken','t10','minor'];
 function effState(){
   if ((RAW.game || 'lobby') === 'lobby' && !menuForce && !PK.done(ROOMD, now(), 8000)) return {game:'room', phase:'live', round:'auto'};
   return RAW;
@@ -940,6 +951,7 @@ function openConsole(){
   onValue(R('config'), s => { cfg = s.val() || {}; render(); });
   onValue(R('scores'), s => { scores = s.val() || {}; render(); });
   onValue(R('room'), s => { ROOMD = s.val() || {}; syncState(); render(); });
+  onValue(R('presence'), s => { PRES = s.val() || {}; });
   onValue(R('state'), s => { RAW = normState(s.val()); finalizing = false; syncState(); render(); });
   setInterval(tick, 150);
 }
@@ -1065,7 +1077,7 @@ async function act(a, d){
     case 'resetScores': if (confirm('팀·개인 점수를 전부 0으로 할까요?')) remove(R('scores')); break;
     case 'resetAll':
       if (confirm('참가자·점수·게임 기록·방 배정을 전부 지울까요? (리허설 끝나고 본 행사 전에 한 번)')){
-        await update(ref(db, ROOT), {players: null, scores: null, play: null, log: null, room: null, 'config/drawDone': null, state: {game:'lobby'}});
+        await update(ref(db, ROOT), {players: null, scores: null, play: null, log: null, room: null, presence: null, 'config/drawDone': null, state: {game:'lobby'}});
       }
       break;
     case 'copy': copyText(d.url); break;
@@ -1862,6 +1874,7 @@ function tickChickenHost(){
 
 // ── 진행 중 실시간 갱신
 function tick(){
+  presTick();
   if (!started) return;
   if (syncState()){ render(); return; }
   autoAdvance();

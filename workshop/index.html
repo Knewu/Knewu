@@ -1126,11 +1126,15 @@ async function join(v){
   try{
     const cur = (await get(R('players'))).val() || {};
     let pid = Object.keys(cur).find(k => cur[k] && cur[k].name === v);
+    if (pid && pid !== localStorage.getItem('ws26_pid') && !confirm('「' + v + '」은(는) 이미 다른 폰에서 들어와 있어요.\n본인이 맞으면 확인을 눌러 이어서 들어가세요.')){
+      if (b){ b.disabled = false; b.textContent = v + ' · 이어서 들어가기'; }
+      return;
+    }
     if (!pid){
       pid = 'p' + Math.random().toString(36).slice(2, 10);
       await set(R('players/' + pid), {name: v, team: 0, at: serverTimestamp()});
     }
-    PID = pid; localStorage.setItem('ws26_pid', pid);
+    PID = pid; localStorage.setItem('ws26_pid', pid); setTimeout(() => beat(true), 300);
     entered = true; sessionStorage.setItem('ws26_in', '1');
     L = newLocal(ST.round || ''); if (playLoaded) restoreLocal();
     screenKey = ''; render();
@@ -1140,6 +1144,12 @@ async function join(v){
   }
 }
 window.__join = join;
+
+// 화면이 켜져 있는 동안 8초마다 "나 여기 있어요" 신호 → 사회자 화면에 폰 꺼진 사람 표시
+function beat(on){ if (PID && me()) set(R('presence/' + PID), on ? serverTimestamp() : 0).catch(() => {}); }
+setInterval(() => { if (document.visibilityState === 'visible') beat(true); }, 8000);
+document.addEventListener('visibilitychange', () => beat(document.visibilityState === 'visible'));
+window.addEventListener('pagehide', () => beat(false));
 
 // ── 방 뽑기
 function myRole(){ const m = me(); return m ? m.name : ''; }
