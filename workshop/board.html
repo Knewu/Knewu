@@ -957,7 +957,7 @@ onValue(R('config'), s => { cfg = s.val() || {}; side(); stageKey = ''; });
 onValue(R('scores'), s => { scores = s.val() || {}; side(); });
 let ROOMD = {}, pkView = null;
 let RAW = {game:'lobby'};
-function effState(){ return ((RAW.game || 'lobby') === 'lobby' && !PK.done(ROOMD, now(), 15000)) ? {game:'room', phase:'live', round:'auto'} : RAW; }
+function effState(){ return ((RAW.game || 'lobby') === 'lobby' && !RAW.noRoom && !PK.done(ROOMD, now(), 15000)) ? {game:'room', phase:'live', round:'auto'} : RAW; }
 function syncState(){ const n = effState(); if (JSON.stringify(n) === JSON.stringify(ST)) return; ST = n; stageKey = ''; }
 onValue(R('room'), s => { ROOMD = s.val() || {}; syncState(); });
 onValue(R('state'), s => {

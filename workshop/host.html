@@ -995,7 +995,7 @@ function presTick(){
   const txt = off.length ? '화면 꺼진 사람 ' + off.length + '명: ' + off.join(' · ') : n + '명 모두 화면 켜짐';
   if (el.textContent !== txt){ el.textContent = txt; el.style.display = ''; el.style.background = off.length ? '#FBEBEB' : '#E5F4E4'; el.style.color = off.length ? '#B8341B' : '#1F6B3A'; }
 }
-let RAW = {game:'lobby'}, menuForce = false, roomSetup = false, advBusy = false, pkPending = null;
+let RAW = {game:'lobby'}, menuForce = true, roomSetup = false, advBusy = false, pkPending = null;
 const FLOW = ['ennea','tug','telep','clue','mugung','numq','t10','chicken'];
 function effState(){
   if ((RAW.game || 'lobby') === 'lobby' && !menuForce && !PK.done(ROOMD, now(), 15000)) return {game:'room', phase:'live', round:'auto'};
@@ -1007,7 +1007,7 @@ function syncState(){
   ST = n; finalizing = false; syncPlay(); return true;
 }
 let pts = {tug:2, nunchi:1};
-let mugGoal = 50;
+let mugGoal = 50, mugManual = true;   // 무궁화 신호: 기본은 사회자가 직접 누르는 수동
 
 // ── 비밀번호
 async function sha256(s){
@@ -1055,7 +1055,8 @@ function syncPlay(){
 const setState = s => set(R('state'), s);
 const newRound = () => 'r' + Date.now().toString(36);
 function openGame(g){ setState({game: g, phase: 'setup'}); }
-function toLobby(){ setState({game: 'lobby'}); }
+// noRoom: 게임을 하다 돌아온 대기 화면. 숙소 배정이 덜 끝났어도 참가자 폰에 파친코 대신 일반 대기 화면
+function toLobby(noRoom){ setState(noRoom ? {game: 'lobby', noRoom: true} : {game: 'lobby'}); }
 
 // ── 화면
 function render(){
@@ -1077,7 +1078,7 @@ function keyNow(){
   const g = ST.game || 'lobby';
   if (g === 'lobby') return (roomSetup ? 'roomsetup|' + JSON.stringify(ROOMD.rooms || 0) : 'menu|') + JSON.stringify(cfg.teamCount||5) + (ROOMD.rooms ? 'r' : '') + PK.done(ROOMD, now(), 0);
   if (g === 'room') return ['room', roomDone() ? 'done' : 'play'].join('|');
-  return ['run', g, ST.phase, ST.round, JSON.stringify(ST.result||null), JSON.stringify([players, cfg]), JSON.stringify(pts), mugGoal, !!ST.manual,
+  return ['run', g, ST.phase, ST.round, JSON.stringify(ST.result||null), JSON.stringify([players, cfg]), JSON.stringify(pts), mugGoal, mugManual, !!ST.manual,
     enMode, pianoLen, drawTeam, drawWord, drawSecs, bombSecs, minorIdx, JSON.stringify(tqIdx), JSON.stringify(ST.tally||0), ST.q ? ST.q.n + ':' + !!ST.q.closed : '-', asList(ST.alive).length].join('|');
 }
 function build(){
@@ -1123,10 +1124,10 @@ function bind(){
 
 async function act(a, d){
   switch(a){
-    case 'lobby': menuForce = true; roomSetup = false; if ((RAW.game || 'lobby') !== 'lobby') toLobby(); else { syncState(); screenKey = ''; render(); } break;
+    case 'lobby': menuForce = true; roomSetup = false; if ((RAW.game || 'lobby') !== 'lobby') toLobby(true); else { syncState(); screenKey = ''; render(); } break;
     case 'open':
       if (d.g === 'room'){
-        if (PK.done(ROOMD, now(), 0)) roomSetup = true; else { menuForce = false; roomSetup = false; }
+        if (PK.done(ROOMD, now(), 0)) roomSetup = true; else { menuForce = false; roomSetup = false; if (RAW.noRoom || (RAW.game || 'lobby') !== 'lobby') toLobby(); }
         syncState(); screenKey = ''; render(); break;
       }
       roomSetup = false; openGame(d.g); break;
@@ -1134,7 +1135,7 @@ async function act(a, d){
       if (ROOMD.rooms && !confirm('이미 뽑은 방 배정을 지우고 처음부터 다시 할까요?')) break;
       await set(R('room'), {seed: newRound(), seq: 0});
       menuForce = false; roomSetup = false; pkPending = null;
-      if ((RAW.game || 'lobby') !== 'lobby') toLobby(); else { syncState(); screenKey = ''; render(); }
+      if (RAW.noRoom || (RAW.game || 'lobby') !== 'lobby') toLobby(); else { syncState(); screenKey = ''; render(); }
       break;
     case 'roomSound': { const on = PK.toggleSound(); const b = $('main').querySelector('[data-act=roomSound]'); if (b) b.textContent = on ? '소리 켜짐' : '소리 꺼짐'; break; }
     case 'tugStart': startTug(Number(d.a), Number(d.b)); break;
@@ -1145,6 +1146,7 @@ async function act(a, d){
     case 'nunchiStart': startNunchi(); break;
     case 'nunchiEnd': finalizeNunchi(); break;
     case 'mugGoal': mugGoal = Number(d.v); render(); break;
+    case 'mugMode': mugManual = d.v === 'manual'; render(); break;
     case 'mugStart': startMugung(); break;
     case 'mugEnd': finalizeMugung(); break;
     case 'mugAuto': {
@@ -1212,7 +1214,7 @@ function menuView(){
   const warn = unassigned ? `<div class="card muted" style="color:var(--gold)">팀이 안 정해진 사람이 ${unassigned}명 있어요. 팀전 전에 「팀·인원」 탭에서 배정해 주세요.</div>` : '';
   return `${warn}
   <div><div class="sec-t">먼저</div>
-    ${menuItem('랜덤 숙소 배정', PK.done(ROOMD, now(), 0) ? '결과 보기 · 호실 적기 · 다시 뽑기' : '파친코 · 2인 1실 · 16명 (입장하면 자동으로 열려요)', 'room', true)}</div>
+    ${menuItem('랜덤 숙소 배정', PK.done(ROOMD, now(), 0) ? '결과 보기 · 호실 적기 · 다시 뽑기' : '파친코 · 2인 1실 · 16명 · 참가자 폰에는 입장하면 바로 떠요 (총무 구슬은 여기서)', 'room', true)}</div>
   <div><div class="sec-t">팀 짜기</div>
     ${menuItem('에니어그램 팀 짜기', '성향 테스트 → 유형 섞어서 팀 (랜덤 배정은 「팀·인원」 탭)', 'ennea', true)}</div>
   <div><div class="sec-t">팀전 · 머리 맞대기</div>
@@ -1397,14 +1399,15 @@ function mugungPanel(){
   if (ST.phase === 'live'){
     return `<div class="light" id="mLight">초록불</div>
       <button class="btn ${!ST.manual?'':'ghost'}" data-act="mugAuto">${!ST.manual ? '자동 신호 중 · 누르면 수동으로' : '수동 신호 중 · 누르면 자동으로'}</button>
-      <div class="muted">자동 신호는 참가자 폰이 각자 계산해서, 이 화면이 꺼져도 계속 바뀌어요</div>
-      ${!ST.manual ? '' : `<div class="grid2"><button class="btn" style="background:#3FB66E" data-act="mugLight" data-v="green">초록불</button><button class="btn" style="background:#EF5A5A" data-act="mugLight" data-v="red">빨간불!</button></div>`}
+      <div class="muted">${ST.manual ? '아래 큰 버튼으로 신호를 직접 바꿔요. 빨간불에 누른 사람은 바로 탈락' : '자동 신호는 참가자 폰이 각자 계산해서, 이 화면이 꺼져도 계속 바뀌어요'}</div>
+      ${!ST.manual ? '' : `<div class="grid2"><button class="btn" style="background:#3FB66E;min-height:96px;font-size:22px" data-act="mugLight" data-v="green">초록불</button><button class="btn" style="background:#EF5A5A;min-height:96px;font-size:22px" data-act="mugLight" data-v="red">빨간불!</button></div>`}
       <div class="card"><div class="gl"><span style="color:var(--gold)">현재 순위</span><span class="muted" id="mInfo"></span></div><div id="mList"></div></div>
       <button class="btn main" data-act="mugEnd">지금 끝내기</button>`;
   }
   const goals = [30, 50, 80].map(v => `<button class="btn ${mugGoal===v?'':'ghost'}" data-act="mugGoal" data-v="${v}">${v}번</button>`).join('');
   const startBtn = `<button class="btn ${ST.phase==='result'?'ghost':'main'}" data-act="mugStart" ${n>=1?'':'disabled'}>${ST.phase==='result'?'한 판 더':'시작'} (접속 ${n}명 전원)</button>`;
-  const goalCard = `<div class="sec-t">골인까지 연타 횟수</div><div class="grid3">${goals}</div>`;
+  const goalCard = `<div class="sec-t">골인까지 연타 횟수</div><div class="grid3">${goals}</div>
+    <div class="sec-t" style="margin-top:10px">신호</div><div class="grid2"><button class="btn ${mugManual?'':'ghost'}" data-act="mugMode" data-v="manual">수동 (내가 누름)</button><button class="btn ${mugManual?'ghost':''}" data-act="mugMode" data-v="auto">자동</button></div>`;
   if (ST.phase === 'result'){
     const r = ST.result || {};
     const rows = (r.rows||[]).map(x => `<div class="row"><span class="num">${x.rank||'-'}</span><span style="flex:1;font-weight:700" class="${x.out?'strike':''}">${esc(x.name)}</span><span class="muted">${x.out?'탈락':(x.fin?'골인':x.p+'/'+r.goal)}</span></div>`).join('');
@@ -1414,13 +1417,13 @@ function mugungPanel(){
       ${goalCard}${startBtn}`;
   }
   return `<div class="card"><div style="font-size:20px;font-weight:900">무궁화 꽃이 피었습니다</div>
-    <div class="muted" style="margin-top:4px">신호는 자동으로 랜덤하게 바뀌어요. 진행 중에 수동으로 바꿔서 직접 「무궁화 꽃이…」 외치며 해도 돼요.</div></div>
+    <div class="muted" style="margin-top:4px">수동이면 사회자가 「초록불」 「빨간불!」 버튼을 직접 눌러요. 「무궁화 꽃이…」 외치면서 누르면 돼요. 자동이면 신호가 랜덤하게 바뀌어요.</div></div>
     ${goalCard}${startBtn}`;
 }
 function startMugung(){
   const alive = Object.keys(players);
   const startAt = now() + COUNTDOWN_MS;
-  setState({game:'mugung', phase:'live', round: newRound(), startAt, goal: mugGoal, alive, manual: false, sched: makeMugSched(startAt, 'green', startAt + 125000)});
+  setState(Object.assign({game:'mugung', phase:'live', round: newRound(), startAt, goal: mugGoal, alive}, mugManual ? {manual: true, light: 'green', lightAt: startAt} : {manual: false, sched: makeMugSched(startAt, 'green', startAt + 125000)}));
 }
 async function finalizeMugung(){
   if (finalizing || ST.phase !== 'live') return; finalizing = true;

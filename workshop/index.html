@@ -1040,7 +1040,7 @@ onValue(R('scores'), s => { scores = s.val() || {}; render(); });
 // 사회자가 아무것도 안 열었으면(대기) 방 뽑기가 기본. 다 뽑으면 15초 뒤 대기 화면으로
 let RAW = {game:'lobby'}, advBusy = false, pkPending = null;
 function effState(){
-  if ((RAW.game || 'lobby') === 'lobby' && !PK.done(ROOMD, now(), 15000)) return {game:'room', phase:'live', round:'auto'};
+  if ((RAW.game || 'lobby') === 'lobby' && !RAW.noRoom && !PK.done(ROOMD, now(), 15000)) return {game:'room', phase:'live', round:'auto'};
   return RAW;
 }
 function syncState(){
