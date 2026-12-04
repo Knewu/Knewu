@@ -149,7 +149,7 @@ const MUGUNG_GRACE = 250;    // 빨간불 받은 직후 봐주는 시간(ms)
 const TUG_SECONDS = 10;
 const COUNTDOWN_MS = 3500;
 const GAME_TITLES = {lobby:'대기', room:'랜덤 숙소 배정', tug:'폰 줄다리기', nunchi:'눈치게임', mugung:'무궁화 꽃이 피었습니다',
-  ennea:'에니어그램 팀 짜기', piano:'인간 피아노', draw:'릴레이 캐치마인드', bomb:'폭탄 해체', t10:'10초 맞히기', minor:'소수파 생존', chicken:'치킨 버튼', telep:'텔레파시', numq:'숫자 감 잡기', clue:'단서 추리', invest:'타임머신 투자'};
+  ennea:'에니어그램 팀 짜기', piano:'인간 피아노', draw:'릴레이 캐치마인드', bomb:'폭탄 해체', t10:'10초 맞히기', minor:'소수파 생존', chicken:'풍선 불기', telep:'텔레파시', numq:'숫자 감 잡기', clue:'단서 추리', invest:'타임머신 투자'};
 const PLAY_GAMES = ['ennea','tug','nunchi','mugung','piano','draw','bomb','t10','minor','chicken','telep','numq','clue','invest'];
 
 function esc(t){ return String(t==null?'':t).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
@@ -1234,7 +1234,7 @@ function screenKeyNow(){
   if (TQ_GAMES.includes(g)){ const q = ST.q, t = myTeam(); return ['tq', g, r, q ? q.n : 0, !!(q && q.closed), t, !!(q && g === 'clue' && ((play||{})['q' + q.n]||{})['t' + t])].join('|'); }
   if (g === 'invest'){ const v = ST.inv || {}; return ['inv', r, v.r, v.step, myTeam(), JSON.stringify((v.cash||{})[myTeam()]||0)].join('|'); }
   if (g === 'minor') return ['minor', r, inAlive(), (ST.q||{}).n, !!(ST.q||{}).closed].join('|');
-  if (g === 'chicken') return ['chicken', r, inAlive()].join('|');
+  if (g === 'chicken') return ['chicken', r, inAlive(), (ST.ck || {}).done ? 1 : 0].join('|');
   return 'lobby';
 }
 
@@ -1448,7 +1448,7 @@ const RULES = {
   bomb: ['팀마다 한 명만 폭탄을 봐요', '나머지는 매뉴얼을 보고 말로 해체 방법을 알려줘요', '전선·버튼·기호 3단계 · 실수 3번이면 펑'],
   t10: ['시작하면 시계가 돌아가요', '4초 뒤에 숫자가 사라져요', '감으로 딱 10초에 멈추기 · 가장 가까운 사람이 1등'],
   minor: ['둘 중 하나를 골라요', '적게 고른 쪽만 살아남아요 (동점이면 모두 생존)', '안 고르면 탈락 · 끝까지 살아남기'],
-  chicken: ['풍선이 커지면서 점수가 올라가요 · 3~12초 사이에 터져요', '「스톱!」을 누르면 그 점수 확정 · 못 멈추고 터지면 0점', '3판 합산 · 위험도 게이지를 보고 버틸지 정해요']
+  chicken: ['풍선이 커지면서 점수가 올라가요 · 3~12초 사이에 터져요', '「그만 불기!」를 누르면 그 점수 확정 · 못 멈추고 터지면 0점', '3판 합산 · 위험도 게이지를 보고 버틸지 정해요']
 };
 function introView(){
   const g = ST.game, t = myTeam();
@@ -2124,7 +2124,7 @@ function chickenView(){
   return `<div class="center" style="font-weight:900">${ck.n} / ${ck.of || CHICKEN_ROUNDS}판 · 내 합계 ${Number((ck.tot || {})[PID]) || 0}점</div>
     <div class="center muted">3~12초 사이에 터져요 · 터지기 전에 멈춰야 점수</div>
     <div class="grow" style="gap:10px">${balloonHtml('cBal', 'cPot', 220, 'px')}${riskHtml('cRisk')}<div id="cMine" style="font-size:20px;font-weight:900;min-height:28px"></div></div>
-    <button class="btn huge" id="cBtn">스톱!</button><div class="card" id="cList"></div>`;
+    <button class="btn huge" id="cBtn">그만 불기!</button><div class="card" id="cList"></div>`;
 }
 function onChickenPress(e){
   e.preventDefault();
@@ -2142,7 +2142,7 @@ function tickChicken(){
   else { pot.textContent = txt; pot.style.color = boom ? '#EF5A5A' : 'var(--gold)'; }
   const ts = (play||{})[PID];
   const mine = $('cMine');
-  if (mine) mine.textContent = typeof ts === 'number' ? (ts < ST.explodeAt ? chickenValue(ST.startAt, ts) + '점에서 멈췄어요!' : '펑… 0점') : (L.pressed ? L.chick + '점에서 멈추는 중…' : (boom ? '펑… 못 멈췄어요 0점' : (t < ST.startAt && ST.ck && ST.ck.n > 1 ? '지난 판 ' + (Number((ST.ck.last || {})[PID]) || 0) + '점' : '')));
+  if (mine) mine.textContent = typeof ts === 'number' ? (ts < ST.explodeAt ? chickenValue(ST.startAt, ts) + '점에서 멈췄어요!' : '펑… 0점') : (L.pressed ? L.chick + '점에서 멈추는 중…' : (boom ? '펑… 못 멈췄어요 0점' + ((ST.ck || {}).done && ST.ck.n < (ST.ck.of || 1) ? ' · 사회자가 다음 판을 시작해요' : '') : (t < ST.startAt && ST.ck && ST.ck.n > 1 ? '지난 판 ' + (Number((ST.ck.last || {})[PID]) || 0) + '점' : '')));
   const b = $('cBtn'); if (b) b.disabled = L.pressed || typeof ts === 'number' || boom || t < ST.startAt;
   const list = Object.keys(play||{}).filter(p => typeof play[p] === 'number' && play[p] < ST.explodeAt).sort((x,y) => play[y] - play[x]);
   $('cList').innerHTML = '<div class="sec-t">멈춘 사람</div>' + (list.map(p => `<div class="row"><span style="flex:1;font-weight:700">${esc(playerName(players,p))}${p===PID?' (나)':''}</span><b>${chickenValue(ST.startAt, play[p])}점</b></div>`).join('') || '<div class="muted">아직 아무도 안 멈췄어요</div>');

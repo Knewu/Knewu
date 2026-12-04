@@ -112,7 +112,7 @@ const MUGUNG_GRACE = 250;    // 빨간불 받은 직후 봐주는 시간(ms)
 const TUG_SECONDS = 10;
 const COUNTDOWN_MS = 3500;
 const GAME_TITLES = {lobby:'대기', room:'랜덤 숙소 배정', tug:'폰 줄다리기', nunchi:'눈치게임', mugung:'무궁화 꽃이 피었습니다',
-  ennea:'에니어그램 팀 짜기', piano:'인간 피아노', draw:'릴레이 캐치마인드', bomb:'폭탄 해체', t10:'10초 맞히기', minor:'소수파 생존', chicken:'치킨 버튼', telep:'텔레파시', numq:'숫자 감 잡기', clue:'단서 추리', invest:'타임머신 투자'};
+  ennea:'에니어그램 팀 짜기', piano:'인간 피아노', draw:'릴레이 캐치마인드', bomb:'폭탄 해체', t10:'10초 맞히기', minor:'소수파 생존', chicken:'풍선 불기', telep:'텔레파시', numq:'숫자 감 잡기', clue:'단서 추리', invest:'타임머신 투자'};
 const PLAY_GAMES = ['ennea','tug','nunchi','mugung','piano','draw','bomb','t10','minor','chicken','telep','numq','clue','invest'];
 
 function esc(t){ return String(t==null?'':t).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
@@ -1175,7 +1175,7 @@ function keyNow(){
   if (g === 'lobby') return (roomSetup ? 'roomsetup|' + JSON.stringify(ROOMD.rooms || 0) : 'menu|') + JSON.stringify(cfg.teamCount||5) + (ROOMD.rooms ? 'r' : '') + PK.done(ROOMD, now(), 0);
   if (g === 'room') return ['room', roomDone() ? 'done' : 'play'].join('|');
   return ['run', g, ST.phase, ST.round, JSON.stringify(ST.result||null), JSON.stringify([players, cfg]), JSON.stringify(pts), mugGoal, mugManual, !!ST.manual,
-    enMode, pianoLen, drawTeam, drawWord, drawSecs, bombSecs, minorIdx, JSON.stringify(tqIdx), JSON.stringify(ST.tally||0), ST.inv ? ST.inv.r + ':' + ST.inv.step + JSON.stringify(ST.inv.cash||0) : '-', ST.q ? ST.q.n + ':' + !!ST.q.closed : '-', asList(ST.alive).length].join('|');
+    enMode, pianoLen, drawTeam, drawWord, drawSecs, bombSecs, minorIdx, JSON.stringify(tqIdx), JSON.stringify(ST.tally||0), ST.inv ? ST.inv.r + ':' + ST.inv.step + JSON.stringify(ST.inv.cash||0) : '-', ST.q ? ST.q.n + ':' + !!ST.q.closed : '-', ST.ck ? ST.ck.n + ':' + !!ST.ck.done : '-', asList(ST.alive).length].join('|');
 }
 function build(){
   if (TAB === 'team') return teamTab();
@@ -1301,6 +1301,7 @@ async function act(a, d){
     case 'minorClose': update(R('state/q'), {closeAt: now() - 801}); break;
     case 'minorEnd': finalizeMinor(); break;
     case 'chickenStart': startChicken(); break;
+    case 'chickenNext': nextChicken(); break;
   }
 }
 
@@ -1329,7 +1330,7 @@ function menuView(){
   <div><div class="sec-t">개인전</div>
     ${menuItem('무궁화 꽃이 피었습니다', '초록엔 연타, 빨강엔 멈춤', 'mugung', true)}
     ${menuItem('10초 맞히기', '감으로 10.00초에 멈추기', 't10', true)}
-    ${menuItem('치킨 버튼', '버틸수록 점수 · 터지면 0점', 'chicken', true)}</div>
+    ${menuItem('풍선 불기', '버틸수록 점수 · 터지면 0점 · 3판', 'chicken', true)}</div>
   <div><div class="sec-t">여유분</div>
     ${menuItem('눈치게임', '1부터 차례로 · 겹치면 둘 다 탈락', 'nunchi', true)}
     ${menuItem('릴레이 캐치마인드', '이어 그리기 · 다른 팀이 맞히기', 'draw', true)}</div>
@@ -2201,7 +2202,7 @@ function tickMinorHost(){
 
 // ── 치킨 버튼
 function chickenPanel(){
-  if (ST.phase === 'live') return `<div class="card"><div class="big" id="hcPot" style="font-size:72px;color:var(--gold)">0</div><div class="muted center">${(ST.ck || {}).n || 1} / ${(ST.ck || {}).of || CHICKEN_ROUNDS}판 · 언제 터질지는 사회자도 몰라요 (3~12초 사이) · 3판이 자동으로 이어져요</div></div>
+  if (ST.phase === 'live') return `<div class="card"><div class="big" id="hcPot" style="font-size:72px;color:var(--gold)">0</div><div class="muted center">${(ST.ck || {}).n || 1} / ${(ST.ck || {}).of || CHICKEN_ROUNDS}판 · 언제 터질지는 사회자도 몰라요 (3~12초 사이)</div></div>${(ST.ck || {}).done ? `<button class="btn main" data-act="chickenNext">${ST.ck.n + 1}판 시작</button>` : ''}
     <div class="card"><div class="sec-t">이번 판에 멈춘 사람</div><div id="hcList"></div></div>
     <div class="card"><div class="sec-t">지금까지 합계</div>${Object.entries((ST.ck || {}).tot || {}).sort((a,b) => b[1] - a[1]).map(([p,v]) => `<div class="row"><span style="flex:1;font-weight:700">${esc(playerName(players,p))}</span><b>${v}점</b></div>`).join('') || '<div class="muted">아직 없음</div>'}</div>`;
   if (ST.phase === 'result'){
@@ -2209,11 +2210,16 @@ function chickenPanel(){
     return soloRows(rows, x => x.v ? '합계 ' + x.v + '점' : '0점') +
       (rows.some(x => x.rank) ? applyBtn('점수 반영: 1·2·3등 +3 / +2 / +1 (개인 + 그 팀)') : '') + soloStartBtn('chickenStart');
   }
-  return `<div class="card"><div style="font-size:20px;font-weight:900">치킨 버튼</div><div class="muted" style="margin-top:4px">풍선이 커지면서 점수가 0.25초마다 1점씩 올라가요. 3~12초 사이에 터지고, 터지기 전에 「스톱!」 한 점수만 인정. 3판이 자동으로 이어지고 합계가 높은 순으로 1·2·3등.</div></div>${soloStartBtn('chickenStart')}`;
+  return `<div class="card"><div style="font-size:20px;font-weight:900">풍선 불기</div><div class="muted" style="margin-top:4px">풍선이 커지면서 점수가 0.25초마다 1점씩 올라가요. 3~12초 사이에 터지고, 터지기 전에 「그만 불기!」 한 점수만 인정. 한 판 끝날 때마다 사회자가 다음 판을 시작하고, 3판 합계가 높은 순으로 1·2·3등.</div></div>${soloStartBtn('chickenStart')}`;
 }
 function startChicken(){
   const startAt = now() + COUNTDOWN_MS;
   setState({game:'chicken', phase:'live', round: newRound(), startAt, explodeAt: startAt + Math.round(rand(CHICKEN_MIN, CHICKEN_MAX)), alive: Object.keys(players), ck: {n: 1, of: CHICKEN_ROUNDS}});
+}
+function nextChicken(){
+  const ck = ST.ck || {}; if (ST.game !== 'chicken' || ST.phase !== 'live' || !ck.done) return;
+  const startAt = now() + COUNTDOWN_MS;
+  update(R('state'), {round: newRound(), startAt, explodeAt: startAt + Math.round(rand(CHICKEN_MIN, CHICKEN_MAX)), ck: {n: ck.n + 1, of: ck.of, tot: ck.tot || {}, last: ck.last || {}}});
 }
 async function finalizeChicken(){
   if (finalizing || ST.phase !== 'live') return; finalizing = true;
@@ -2222,8 +2228,7 @@ async function finalizeChicken(){
     const ck = ST.ck || {n: 1, of: 1}, one = rankChicken(asList(ST.alive), data, ST.startAt, ST.explodeAt), tot = chickenTotals(ck, one);
     if (ck.n < (ck.of || 1)){
       const last = {}; one.forEach(x => { if (x.v) last[x.pid] = x.v; });
-      const startAt = now() + CHICKEN_GAP;
-      await update(R('state'), {round: newRound(), startAt, explodeAt: startAt + Math.round(rand(CHICKEN_MIN, CHICKEN_MAX)), ck: {n: ck.n + 1, of: ck.of, tot, last}});
+      await update(R('state/ck'), {tot, last, done: true});
       return;
     }
     const rows = rankTotals(asList(ST.alive), tot).map(x => ({pid:x.pid, name: playerName(players,x.pid), v:x.v, rank:x.rank}));
@@ -2236,7 +2241,7 @@ function tickChickenHost(){
   el.textContent = t < ST.startAt ? '준비' : (boom ? '펑!' : chickenValue(ST.startAt, t));
   const list = Object.keys(play||{}).filter(p => typeof play[p] === 'number' && play[p] < ST.explodeAt).sort((a,b) => play[b] - play[a]);
   $('hcList').innerHTML = list.map(p => `<div class="row"><span style="flex:1;font-weight:700">${esc(playerName(players,p))}</span><b>${chickenValue(ST.startAt, play[p])}점</b></div>`).join('') || '<div class="muted">아직 없음</div>';
-  if (t > ST.explodeAt + 1500) finalizeChicken();
+  if (t > ST.explodeAt + 1500 && !(ST.ck || {}).done) finalizeChicken();
 }
 
 // ── 진행 중 실시간 갱신
