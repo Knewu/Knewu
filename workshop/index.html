@@ -149,8 +149,8 @@ const MUGUNG_GRACE = 250;    // 빨간불 받은 직후 봐주는 시간(ms)
 const TUG_SECONDS = 10;
 const COUNTDOWN_MS = 3500;
 const GAME_TITLES = {lobby:'대기', room:'랜덤 숙소 배정', tug:'폰 줄다리기', nunchi:'눈치게임', mugung:'무궁화 꽃이 피었습니다',
-  ennea:'에니어그램 팀 짜기', piano:'인간 피아노', draw:'릴레이 캐치마인드', bomb:'폭탄 해체', t10:'10초 맞히기', minor:'소수파 생존', chicken:'풍선 불기', telep:'텔레파시', numq:'숫자 감 잡기', clue:'단서 추리', invest:'타임머신 투자'};
-const PLAY_GAMES = ['ennea','tug','nunchi','mugung','piano','draw','bomb','t10','minor','chicken','telep','numq','clue','invest'];
+  ennea:'에니어그램 팀 짜기', bal:'밸런스 팀 짜기', piano:'인간 피아노', draw:'릴레이 캐치마인드', bomb:'폭탄 해체', t10:'10초 맞히기', minor:'소수파 생존', chicken:'풍선 불기', telep:'텔레파시', numq:'숫자 감 잡기', clue:'단서 추리', invest:'타임머신 투자'};
+const PLAY_GAMES = ['bal','ennea','tug','nunchi','mugung','piano','draw','bomb','t10','minor','chicken','telep','numq','clue','invest'];
 
 function esc(t){ return String(t==null?'':t).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
 function teamName(cfg, t){ return (cfg && cfg.teamNames && cfg.teamNames[t]) || DEFAULT_TEAM_NAMES[t] || '미배정'; }
@@ -1106,6 +1106,71 @@ function investRevealHtml(rd, res, cfg, myT){
       <div style="text-align:right"><div style="font-weight:900">${fmtWon(res[t].after)}</div><div class="muted">${fmtWon(res[t].before)}에서</div></div></div>`).join('')}</div>`;
 }
 
+
+// ── 밸런스 팀 짜기: 둘 중 하나를 22번 고르고, 답이 많이 겹치는 사람끼리 팀
+// [보기 A, 보기 B, 짧은 이름 A, 짧은 이름 B]
+const BAL_ITEMS = [
+  ['물냉', '비냉'], ['짜장', '짬뽕'], ['찍먹', '부먹'], ['소주', '맥주'], ['후라이드', '양념'],
+  ['아이스 아메리카노', '뜨거운 아메리카노', '아아', '뜨아'],
+  ['민트초코 좋아', '민트초코 싫어', '민초 좋아', '민초 싫어'],
+  ['파인애플 피자 좋아', '파인애플 피자 싫어', '파인애플 피자 좋아', '파인애플 피자 싫어'],
+  ['바다', '산'], ['여름', '겨울'], ['강아지', '고양이'],
+  ['영화관', '집에서 넷플릭스', '영화관', '집 넷플릭스'],
+  ['노래방 가면 마이크 잡는다', '노래방 가면 박수 친다', '마이크파', '박수파'],
+  ['아침형', '저녁형'], ['계획 여행', '즉흥 여행'],
+  ['쉬는 날엔 밖으로', '쉬는 날엔 집콕', '밖으로', '집콕'],
+  ['전화', '문자(카톡)', '전화', '카톡'],
+  ['약속엔 10분 먼저', '약속엔 딱 맞춰', '10분 먼저', '딱 맞춰'],
+  ['회의는 짧게 자주', '회의는 한 번에 길게', '회의 짧게 자주', '회의 한 번에 길게'],
+  ['일은 미리미리', '일은 마감 직전에 몰아서', '미리미리', '마감 직전'],
+  ['회식은 1차만 깔끔히', '회식은 끝까지 간다', '1차만', '끝까지'],
+  ['월급 오르면 저축', '월급 오르면 일단 쓴다', '저축', '일단 쓴다']
+].map((x, i) => ({id: 'b' + (i + 1), a: x[0], b: x[1], sa: x[2] || x[0], sb: x[3] || x[1]}));
+function balStr(ans){ return BAL_ITEMS.map(it => { const v = (ans || {})[it.id]; return v === 'a' || v === 'b' ? v : '-'; }).join(''); }
+function balCount(s){ return String(s || '').replace(/-/g, '').length; }
+// 둘이 같은 답을 고른 문항 수 / 둘 다 답한 문항 수
+function balMatch(s1, s2){ let same = 0, n = 0; for (let i = 0; i < BAL_ITEMS.length; i++){ const x = (s1 || '')[i], y = (s2 || '')[i]; if ((x === 'a' || x === 'b') && (y === 'a' || y === 'b')){ n++; if (x === y) same++; } } return {same, n}; }
+function balSim(s1, s2){ const m = balMatch(s1, s2); return m.same + (BAL_ITEMS.length - m.n) * 0.5; }   // 안 고른 문항은 반반으로 침
+// 인원을 고르게 나눈 n팀 중, 팀 안 일치 합계가 가장 큰 조합을 찾음 (여러 번 섞어 보고 맞바꾸며 개선)
+function balTeams(people, n, rnd){
+  rnd = rnd || Math.random;
+  const N = people.length, teams = {}; if (!N) return {teams};
+  const sim = people.map(x => people.map(y => balSim(x.s, y.s)));
+  const size = []; for (let t = 0; t < n; t++) size.push(Math.floor(N / n) + (t < N % n ? 1 : 0));
+  const slot = []; size.forEach((k, t) => { for (let i = 0; i < k; i++) slot.push(t); });
+  const within = (as, i, skip) => { let v = 0; for (let j = 0; j < N; j++) if (j !== i && j !== skip && as[j] === as[i]) v += sim[i][j]; return v; };
+  let best = null, bestV = -1;
+  for (let rep = 0; rep < 60; rep++){
+    const idx = people.map((_, i) => i); for (let i = N - 1; i > 0; i--){ const j = Math.floor(rnd() * (i + 1)); [idx[i], idx[j]] = [idx[j], idx[i]]; }
+    const as = new Array(N); idx.forEach((pi, k) => as[pi] = slot[k]);
+    for (let guard = 0; guard < 400; guard++){
+      let bi = -1, bj = -1, bd = 1e-9;
+      for (let i = 0; i < N; i++) for (let j = i + 1; j < N; j++){
+        if (as[i] === as[j]) continue;
+        const before = within(as, i) + within(as, j);
+        const ti = as[i], tj = as[j]; as[i] = tj; as[j] = ti;
+        const after = within(as, i) + within(as, j); as[i] = ti; as[j] = tj;
+        if (after - before > bd){ bd = after - before; bi = i; bj = j; }
+      }
+      if (bi < 0) break;
+      const x = as[bi]; as[bi] = as[bj]; as[bj] = x;
+    }
+    let v = 0; for (let i = 0; i < N; i++) v += within(as, i);
+    if (v > bestV){ bestV = v; best = as.slice(); }
+  }
+  people.forEach((p, i) => teams[p.pid] = best[i] + 1);
+  return {teams, score: bestV / 2};
+}
+// 한 팀의 일치율(%)과 전원이 똑같이 고른 문항
+function balTeamInfo(strs){
+  let same = 0, n = 0;
+  for (let i = 0; i < strs.length; i++) for (let j = i + 1; j < strs.length; j++){ const m = balMatch(strs[i], strs[j]); same += m.same; n += m.n; }
+  const common = [];
+  if (strs.length >= 2) BAL_ITEMS.forEach((it, k) => { const v = strs[0][k]; if ((v === 'a' || v === 'b') && strs.every(s => s[k] === v)) common.push(v === 'a' ? it.sa : it.sb); });
+  return {rate: n ? Math.round(same / n * 100) : null, common};
+}
+function balChips(list, max){ const a = list.slice(0, max || 99); return a.map(x => `<span style="display:inline-block;border:1px solid var(--line);border-radius:999px;padding:.25em .7em;margin:.15em .2em .15em 0;font-weight:700">${esc(x)}</span>`).join('') + (list.length > a.length ? ` <span class="muted">외 ${list.length - a.length}개</span>` : ''); }
+
 const R = p => ref(db, ROOT + '/' + p);
 const $ = id => document.getElementById(id);
 
@@ -1174,6 +1239,7 @@ function restoreLocal(){
   if (['nunchi','t10','chicken'].includes(ST.game)) L.pressed = L.pressed || typeof mine === 'number';
   if (ST.game === 't10' && typeof mine === 'number') L.t10 = mine;
   if (ST.game === 'ennea'){ enInit(); L.en.ans = Object.assign({}, mine || {}, L.en.ans); L.en.idx = enFirstOpen(); }
+  if (ST.game === 'bal'){ balInit(); L.bal.ans = Object.assign({}, mine || {}, L.bal.ans); L.bal.idx = balFirstOpen(); }
   screenKey = '';   // 복원한 내용으로 화면 다시 그리기
   if (ST.game === 'mugung' && mine){
     L.p = Math.max(L.p, Number(mine.p)||0);
@@ -1222,11 +1288,12 @@ function screenKeyNow(){
   if (g === 'room' && ph !== 'setup' && !roomIntro && !PK.done(ROOMD, now(), 0) && PK.roomOf(ROOMD, me().name) < 0) return 'roomintro';
   if (g === 'room' && ph !== 'setup') return 'room|' + (PK.done(ROOMD, now(), 0) ? 'done' + JSON.stringify(ROOMD.nums||0) : 'play');
   if (ph === 'setup') return 'setup|' + g + '|' + myTeam() + '|' + JSON.stringify(cfg);
-  if (ph === 'result') return 'result|' + r + '|' + JSON.stringify([ST.result, cfg]) + (g === 'ennea' ? JSON.stringify(players) : '');
+  if (ph === 'result') return 'result|' + r + '|' + JSON.stringify([ST.result, cfg]) + (g === 'ennea' || g === 'bal' ? JSON.stringify(players) : '');
   if (g === 'tug') return ['tug', r, ST.a, ST.b, myTeam(), JSON.stringify(cfg.teamNames||{})].join('|');
   if (g === 'nunchi') return ['nunchi', r, inAlive()].join('|');
   if (g === 'mugung') return ['mugung', r, inAlive(), L.out, L.fin].join('|');
   if (g === 'ennea') return ['ennea', r, enDone(), L.en ? L.en.review : 0].join('|');
+  if (g === 'bal') return ['bal', r, balDone(), L.bal ? L.bal.review : 0].join('|');
   if (g === 'piano') return ['piano', r, myTeam(), pianoMine()].join('|');
   if (g === 'draw') return ['draw', r, myTeam(), JSON.stringify(cfg.teamNames||{})].join('|');
   if (g === 'bomb') return ['bomb', r, myTeam(), bombRole(), teamMembers(players, myTeam()).join(',')].join('|');
@@ -1253,6 +1320,7 @@ function buildScreen(){
   if (g === 'nunchi') return nunchiView();
   if (g === 'mugung') return mugungView();
   if (g === 'ennea') return enneaView();
+  if (g === 'bal') return balView();
   if (g === 'piano') return pianoView();
   if (g === 'draw') return drawView();
   if (g === 'bomb') return bombView();
@@ -1286,6 +1354,7 @@ function bindScreen(){
   if (ST.game === 'invest') bindInvest();
   if (ST.game === 'minor') bindMinor();
   if (ST.game === 'ennea') bindEnnea();
+  if (ST.game === 'bal') bindBal();
   const cb = $('cBtn');
   if (cb) cb.addEventListener('pointerdown', onChickenPress, {passive:false});
 }
@@ -1442,6 +1511,7 @@ const RULES = {
   tug: ['두 팀이 10초 동안 버튼을 연타해요', '팀 평균 연타수가 높은 쪽으로 줄이 끌려가요', '안 뛰는 팀은 관전하면서 응원!'],
   nunchi: ['1부터 차례로, 남이 안 누를 것 같을 때 「지금!」', '0.3초 안에 같이 누르면 둘 다 탈락', '마지막까지 못 누른 한 명도 탈락'],
   mugung: ['초록불일 때 버튼을 연타해서 앞으로', '빨간불에 누르면 바로 탈락', '먼저 골인한 순서대로 1·2·3등'],
+  bal: ['둘 중 하나를 22번 골라요 (1분)', '정답 없어요 · 고민 말고 끌리는 쪽으로', '사회자가 팀 발표를 누르면 답이 많이 겹치는 사람끼리 팀이 돼요'],
   ennea: ['문장 18개에 나랑 얼마나 비슷한지 골라요 (2분)', '9가지 유형 중 내 유형이 나와요 · 재미로 보는 간이 테스트', '사회자가 팀 발표를 누르면 성향을 섞어서 팀이 정해져요'],
   piano: ['팀원마다 색 버튼이 하나씩 생겨요', '화면 순서대로 자기 색 차례에 누르기', '한 번 틀리면 처음부터 · 먼저 끝낸 팀이 1등'],
   draw: ['그리는 팀은 한 명씩 몇 초씩 이어서 그려요', '다른 팀은 보면서 정답을 입력', '먼저 맞힌 팀 +2, 그린 팀도 +1'],
@@ -1460,7 +1530,7 @@ function introView(){
   return `<div class="center" style="padding:14px 0 4px"><div class="muted">곧 시작</div>
     <div style="font-size:30px;font-weight:900;margin-top:4px">${esc(GAME_TITLES[g]||'')}</div></div>
     <div class="card"><div class="sec-t">규칙</div>${rules}</div>${teamLine}
-    <div class="muted center" style="margin-top:auto">${g === 'ennea' || g === 'minor' || g === 'room' || g === 'invest' || TQ_GAMES.includes(g) ? '사회자가 시작하면 바로 화면이 바뀌어요' : '사회자가 시작하면 3초 카운트다운 뒤에 바로 시작돼요'}</div>`;
+    <div class="muted center" style="margin-top:auto">${g === 'ennea' || g === 'bal' || g === 'minor' || g === 'room' || g === 'invest' || TQ_GAMES.includes(g) ? '사회자가 시작하면 바로 화면이 바뀌어요' : '사회자가 시작하면 3초 카운트다운 뒤에 바로 시작돼요'}</div>`;
 }
 
 // ── 줄다리기
@@ -1684,6 +1754,67 @@ function enneaResult(res){
     <div class="card"><div class="gl"><span class="gold">우리 팀 구성</span><span class="muted">${comp.map((n,c) => CENTER_NAMES[c] + ' ' + n).join(' · ')}</span></div>
     ${mem.map(p => { const x = types[p] || {}; return `<div class="row"><span style="flex:1;font-weight:700">${esc(playerName(players,p))}${p===PID?' (나)':''}</span>
       <span class="muted">${x.t ? x.t + '번 ' + ENNEA_TYPES[x.t].n + ' · ' + CENTER_NAMES[x.c] : '유형 없음'}</span></div>`; }).join('')}</div>`;
+}
+
+// ── 밸런스 팀 짜기
+function balInit(){ if (!L.bal) L.bal = {idx: 0, ans: {}, review: 0}; }
+function balFirstOpen(){ const i = BAL_ITEMS.findIndex(it => !L.bal.ans[it.id]); return i < 0 ? BAL_ITEMS.length : i; }
+function balDone(){ if (!L.bal) return false; return BAL_ITEMS.every(it => L.bal.ans[it.id]) && !L.bal.review; }
+function balView(){
+  balInit();
+  if (balDone()){
+    return `<div class="center" style="padding:6px 0"><div style="font-size:22px;font-weight:900">다 골랐어요!</div><div class="muted">사회자가 팀 발표를 누르면 답이 많이 겹치는 사람끼리 팀이 돼요</div></div>
+      <div class="card"><div class="sec-t">내가 고른 것</div><div style="font-size:14px">${balChips(BAL_ITEMS.map(it => L.bal.ans[it.id] === 'a' ? it.sa : it.sb))}</div></div>
+      <button class="btn ghost" id="balRedo" style="margin-top:auto">답 다시 고르기</button>`;
+  }
+  return `<div><div class="gl"><span class="gold">둘 중 하나!</span><span id="balProg"></span></div><div class="bar" style="background:var(--line)"><div id="balFill" style="background:var(--gold)"></div></div></div>
+    <div class="grow" style="gap:12px;justify-content:center">
+      <button class="rate" data-bal="a" id="balA" style="width:100%;min-height:110px;font-size:26px;font-weight:900"></button>
+      <div class="muted" style="font-weight:900">VS</div>
+      <button class="rate" data-bal="b" id="balB" style="width:100%;min-height:110px;font-size:26px;font-weight:900"></button></div>
+    <div style="display:flex;gap:8px"><button class="btn ghost" id="balBack">이전 문항</button></div>
+    <div class="muted center">정답 없어요. 끌리는 쪽으로 빠르게!</div>`;
+}
+function balShowQ(){
+  if (!$('balA')) return;
+  const N = BAL_ITEMS.length, i = Math.min(L.bal.idx, N - 1), it = BAL_ITEMS[i];
+  $('balA').textContent = it.a; $('balB').textContent = it.b;
+  $('balProg').textContent = (i + 1) + ' / ' + N;
+  $('balFill').style.width = (BAL_ITEMS.filter(x => L.bal.ans[x.id]).length / N * 100).toFixed(0) + '%';
+  $('balA').classList.toggle('on', L.bal.ans[it.id] === 'a'); $('balB').classList.toggle('on', L.bal.ans[it.id] === 'b');
+  $('balBack').disabled = i === 0;
+}
+function bindBal(){
+  balInit();
+  document.querySelectorAll('[data-bal]').forEach(b => b.onclick = () => {
+    if (!isLive()) return;
+    const it = BAL_ITEMS[Math.min(L.bal.idx, BAL_ITEMS.length - 1)], v = b.dataset.bal;
+    L.bal.ans[it.id] = v;
+    set(R('play/bal/' + ST.round + '/' + PID + '/' + it.id), v);
+    if (L.bal.review === 2 && L.bal.idx < BAL_ITEMS.length - 1) L.bal.idx++;
+    else { L.bal.review = 0; L.bal.idx = balFirstOpen(); }
+    b.blur();
+    if (balDone()) render(); else balShowQ();
+  });
+  const bk = $('balBack'); if (bk) bk.onclick = () => { if (L.bal.idx > 0){ L.bal.idx = Math.min(L.bal.idx, BAL_ITEMS.length - 1) - 1; if (L.bal.review !== 2) L.bal.review = 1; balShowQ(); } };
+  const rd = $('balRedo'); if (rd) rd.onclick = () => { L.bal.review = 2; L.bal.idx = 0; render(); };
+  balShowQ();
+}
+function balResult(res){
+  const A = res.ans || {}, mine = A[PID] || '', t = myTeam();
+  const mem = t ? teamMembers(players, t) : [];
+  const info = balTeamInfo(mem.map(p => A[p] || '').filter(s => balCount(s)));
+  const others = Object.keys(players).filter(p => p !== PID && balCount(A[p]) && balCount(mine)).map(p => ({p, m: balMatch(mine, A[p])})).filter(x => x.m.n);
+  others.sort((x, y) => y.m.same / y.m.n - x.m.same / x.m.n);
+  const top = others[0], low = others[others.length - 1];
+  return `${t ? `<div class="banner" style="background:${teamColor(t)}">${esc(teamName(cfg,t))}</div>` : ''}
+    <div class="card"><div class="gl"><span class="gold">우리 팀</span><span style="font-weight:900">${info.rate != null ? '일치율 ' + info.rate + '%' : ''}</span></div>
+    ${mem.map(p => { const m = p !== PID && balCount(mine) && balCount(A[p]) ? balMatch(mine, A[p]) : null; return `<div class="row"><span style="flex:1;font-weight:700">${esc(playerName(players,p))}${p===PID?' (나)':''}</span>
+      <span class="muted">${m && m.n ? '나랑 ' + m.same + ' / ' + m.n : (p === PID ? '' : (balCount(A[p]) ? '' : '답 안 함'))}</span></div>`; }).join('')}</div>
+    ${info.common.length ? `<div class="card"><div class="sec-t">팀원 모두 똑같이 고른 것 ${info.common.length}개</div><div style="font-size:14px">${balChips(info.common)}</div></div>` : ''}
+    ${top && others.length > 1 ? `<div class="card"><div class="sec-t">전체에서</div>
+      <div class="row"><span style="flex:1">나랑 제일 잘 맞는 사람</span><b>${esc(playerName(players, top.p))}</b><span class="muted" style="margin-left:6px">${top.m.same} / ${top.m.n}</span></div>
+      <div class="row"><span style="flex:1">나랑 제일 안 맞는 사람</span><b>${esc(playerName(players, low.p))}</b><span class="muted" style="margin-left:6px">${low.m.same} / ${low.m.n}</span></div></div>` : ''}`;
 }
 
 // ── 인간 피아노
@@ -2171,6 +2302,7 @@ function resultView(){
       <span class="muted">${r.out ? '탈락' : (r.fin ? '골인' : r.p + '/' + res.goal)}</span></div>`).join('')}</div>`;
   }
   else if (res.kind === 'ennea'){ body = enneaResult(res); }
+  else if (res.kind === 'bal'){ body = balResult(res); }
   else if (res.kind === 'piano' || res.kind === 'bomb'){
     const rows = asList(res.rows), w = rows[0];
     const ok = r => res.kind === 'piano' ? r.fin != null : r.at != null;

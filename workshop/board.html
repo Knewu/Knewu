@@ -84,8 +84,8 @@ const MUGUNG_GRACE = 250;    // 빨간불 받은 직후 봐주는 시간(ms)
 const TUG_SECONDS = 10;
 const COUNTDOWN_MS = 3500;
 const GAME_TITLES = {lobby:'대기', room:'랜덤 숙소 배정', tug:'폰 줄다리기', nunchi:'눈치게임', mugung:'무궁화 꽃이 피었습니다',
-  ennea:'에니어그램 팀 짜기', piano:'인간 피아노', draw:'릴레이 캐치마인드', bomb:'폭탄 해체', t10:'10초 맞히기', minor:'소수파 생존', chicken:'풍선 불기', telep:'텔레파시', numq:'숫자 감 잡기', clue:'단서 추리', invest:'타임머신 투자'};
-const PLAY_GAMES = ['ennea','tug','nunchi','mugung','piano','draw','bomb','t10','minor','chicken','telep','numq','clue','invest'];
+  ennea:'에니어그램 팀 짜기', bal:'밸런스 팀 짜기', piano:'인간 피아노', draw:'릴레이 캐치마인드', bomb:'폭탄 해체', t10:'10초 맞히기', minor:'소수파 생존', chicken:'풍선 불기', telep:'텔레파시', numq:'숫자 감 잡기', clue:'단서 추리', invest:'타임머신 투자'};
+const PLAY_GAMES = ['bal','ennea','tug','nunchi','mugung','piano','draw','bomb','t10','minor','chicken','telep','numq','clue','invest'];
 
 function esc(t){ return String(t==null?'':t).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
 function teamName(cfg, t){ return (cfg && cfg.teamNames && cfg.teamNames[t]) || DEFAULT_TEAM_NAMES[t] || '미배정'; }
@@ -1041,6 +1041,71 @@ function investRevealHtml(rd, res, cfg, myT){
       <div style="text-align:right"><div style="font-weight:900">${fmtWon(res[t].after)}</div><div class="muted">${fmtWon(res[t].before)}에서</div></div></div>`).join('')}</div>`;
 }
 
+
+// ── 밸런스 팀 짜기: 둘 중 하나를 22번 고르고, 답이 많이 겹치는 사람끼리 팀
+// [보기 A, 보기 B, 짧은 이름 A, 짧은 이름 B]
+const BAL_ITEMS = [
+  ['물냉', '비냉'], ['짜장', '짬뽕'], ['찍먹', '부먹'], ['소주', '맥주'], ['후라이드', '양념'],
+  ['아이스 아메리카노', '뜨거운 아메리카노', '아아', '뜨아'],
+  ['민트초코 좋아', '민트초코 싫어', '민초 좋아', '민초 싫어'],
+  ['파인애플 피자 좋아', '파인애플 피자 싫어', '파인애플 피자 좋아', '파인애플 피자 싫어'],
+  ['바다', '산'], ['여름', '겨울'], ['강아지', '고양이'],
+  ['영화관', '집에서 넷플릭스', '영화관', '집 넷플릭스'],
+  ['노래방 가면 마이크 잡는다', '노래방 가면 박수 친다', '마이크파', '박수파'],
+  ['아침형', '저녁형'], ['계획 여행', '즉흥 여행'],
+  ['쉬는 날엔 밖으로', '쉬는 날엔 집콕', '밖으로', '집콕'],
+  ['전화', '문자(카톡)', '전화', '카톡'],
+  ['약속엔 10분 먼저', '약속엔 딱 맞춰', '10분 먼저', '딱 맞춰'],
+  ['회의는 짧게 자주', '회의는 한 번에 길게', '회의 짧게 자주', '회의 한 번에 길게'],
+  ['일은 미리미리', '일은 마감 직전에 몰아서', '미리미리', '마감 직전'],
+  ['회식은 1차만 깔끔히', '회식은 끝까지 간다', '1차만', '끝까지'],
+  ['월급 오르면 저축', '월급 오르면 일단 쓴다', '저축', '일단 쓴다']
+].map((x, i) => ({id: 'b' + (i + 1), a: x[0], b: x[1], sa: x[2] || x[0], sb: x[3] || x[1]}));
+function balStr(ans){ return BAL_ITEMS.map(it => { const v = (ans || {})[it.id]; return v === 'a' || v === 'b' ? v : '-'; }).join(''); }
+function balCount(s){ return String(s || '').replace(/-/g, '').length; }
+// 둘이 같은 답을 고른 문항 수 / 둘 다 답한 문항 수
+function balMatch(s1, s2){ let same = 0, n = 0; for (let i = 0; i < BAL_ITEMS.length; i++){ const x = (s1 || '')[i], y = (s2 || '')[i]; if ((x === 'a' || x === 'b') && (y === 'a' || y === 'b')){ n++; if (x === y) same++; } } return {same, n}; }
+function balSim(s1, s2){ const m = balMatch(s1, s2); return m.same + (BAL_ITEMS.length - m.n) * 0.5; }   // 안 고른 문항은 반반으로 침
+// 인원을 고르게 나눈 n팀 중, 팀 안 일치 합계가 가장 큰 조합을 찾음 (여러 번 섞어 보고 맞바꾸며 개선)
+function balTeams(people, n, rnd){
+  rnd = rnd || Math.random;
+  const N = people.length, teams = {}; if (!N) return {teams};
+  const sim = people.map(x => people.map(y => balSim(x.s, y.s)));
+  const size = []; for (let t = 0; t < n; t++) size.push(Math.floor(N / n) + (t < N % n ? 1 : 0));
+  const slot = []; size.forEach((k, t) => { for (let i = 0; i < k; i++) slot.push(t); });
+  const within = (as, i, skip) => { let v = 0; for (let j = 0; j < N; j++) if (j !== i && j !== skip && as[j] === as[i]) v += sim[i][j]; return v; };
+  let best = null, bestV = -1;
+  for (let rep = 0; rep < 60; rep++){
+    const idx = people.map((_, i) => i); for (let i = N - 1; i > 0; i--){ const j = Math.floor(rnd() * (i + 1)); [idx[i], idx[j]] = [idx[j], idx[i]]; }
+    const as = new Array(N); idx.forEach((pi, k) => as[pi] = slot[k]);
+    for (let guard = 0; guard < 400; guard++){
+      let bi = -1, bj = -1, bd = 1e-9;
+      for (let i = 0; i < N; i++) for (let j = i + 1; j < N; j++){
+        if (as[i] === as[j]) continue;
+        const before = within(as, i) + within(as, j);
+        const ti = as[i], tj = as[j]; as[i] = tj; as[j] = ti;
+        const after = within(as, i) + within(as, j); as[i] = ti; as[j] = tj;
+        if (after - before > bd){ bd = after - before; bi = i; bj = j; }
+      }
+      if (bi < 0) break;
+      const x = as[bi]; as[bi] = as[bj]; as[bj] = x;
+    }
+    let v = 0; for (let i = 0; i < N; i++) v += within(as, i);
+    if (v > bestV){ bestV = v; best = as.slice(); }
+  }
+  people.forEach((p, i) => teams[p.pid] = best[i] + 1);
+  return {teams, score: bestV / 2};
+}
+// 한 팀의 일치율(%)과 전원이 똑같이 고른 문항
+function balTeamInfo(strs){
+  let same = 0, n = 0;
+  for (let i = 0; i < strs.length; i++) for (let j = i + 1; j < strs.length; j++){ const m = balMatch(strs[i], strs[j]); same += m.same; n += m.n; }
+  const common = [];
+  if (strs.length >= 2) BAL_ITEMS.forEach((it, k) => { const v = strs[0][k]; if ((v === 'a' || v === 'b') && strs.every(s => s[k] === v)) common.push(v === 'a' ? it.sa : it.sb); });
+  return {rate: n ? Math.round(same / n * 100) : null, common};
+}
+function balChips(list, max){ const a = list.slice(0, max || 99); return a.map(x => `<span style="display:inline-block;border:1px solid var(--line);border-radius:999px;padding:.25em .7em;margin:.15em .2em .15em 0;font-weight:700">${esc(x)}</span>`).join('') + (list.length > a.length ? ` <span class="muted">외 ${list.length - a.length}개</span>` : ''); }
+
 const R = p => ref(db, ROOT + '/' + p);
 const $ = id => document.getElementById(id);
 let players = {}, cfg = {}, scores = {}, ST = {game:'lobby'}, offset = 0, play = {}, playKey = '', playUnsub = null, stageKey = '';
@@ -1098,6 +1163,14 @@ function build(){
       <div class="sub">탈락: ${(r.loserNames||[]).map(esc).join(' · ') || '없음'}</div>`;
     if (r.kind === 'mugung') return `<div class="list">${(r.rows||[]).slice(0,12).map(x => `<div class="row"><span class="num">${x.rank||'-'}</span>
       <span style="flex:1;font-weight:700" class="${x.out?'strike':''}">${esc(x.name)}</span><span class="sub">${x.out?'탈락':(x.fin?'골인':x.p)}</span></div>`).join('')}</div>`;
+    if (r.kind === 'bal'){
+      const A = r.ans || {};
+      return `<div style="display:flex;gap:1.2vw;align-items:stretch;height:100%">${teamList(cfg).map(t => { const mem = teamMembers(players, t), info = balTeamInfo(mem.map(p => A[p] || '').filter(s => balCount(s)));
+        return `<div class="card" style="flex:1;min-width:0;border:2px solid ${teamColor(t)};display:flex;flex-direction:column;gap:.6vh">
+          <div style="font-size:3.4vh;font-weight:900;color:${teamColor(t)}">${esc(teamName(cfg,t))}</div><div style="font-size:2.4vh;font-weight:900">${info.rate != null ? '일치율 ' + info.rate + '%' : ''}</div>
+          ${mem.map(p => `<div style="font-size:2.8vh;font-weight:900">${esc(playerName(players,p))}</div>`).join('')}
+          <div class="sub" style="font-size:1.8vh;margin-top:.6vh">${info.common.length ? '다 같이 고른 것 ' + info.common.length + '개' : ''}</div><div style="font-size:1.7vh">${balChips(info.common, 7)}</div></div>`; }).join('')}</div>`;
+    }
     if (r.kind === 'ennea'){
       const types = r.types || {};
       return `<div style="display:flex;gap:1.6vw;align-items:stretch;height:100%">${teamList(cfg).map(t => { const mem = teamMembers(players, t);
@@ -1124,6 +1197,7 @@ function build(){
     <div style="width:30%;text-align:center"><div class="sub">다음 숫자</div><div class="huge" id="bNext" style="color:var(--gold)">1</div><div class="sub" id="bLeft"></div></div>
     <div class="list" id="bList" style="flex:1"></div></div>`;
   if (g === 'mugung') return `<div class="huge" id="bSign" style="font-size:12vh">준비</div><div class="list" id="bList"></div>`;
+  if (g === 'bal') return `<div style="font-size:5vh;font-weight:900">각자 폰으로 둘 중 하나 고르는 중</div><div class="huge" id="bBalN" style="font-size:11vh;color:var(--gold)">0</div><div class="sub" style="text-align:center">명 완료 · 끝나면 답이 겹치는 사람끼리 팀이 돼요</div><div class="list" id="bList"></div>`;
   if (g === 'ennea') return `<div style="font-size:5vh;font-weight:900">각자 폰으로 성향 테스트 중</div><div class="huge" id="bEnN" style="font-size:11vh;color:var(--gold)">0</div><div class="sub" style="text-align:center">명 완료 · 끝나면 사회자가 팀을 발표해요</div><div class="list" id="bList" style="font-size:2vh"></div>`;
   if (g === 'piano' || g === 'bomb') return `<div class="huge" id="bClock" style="font-size:10vh">준비</div><div id="bTeamsLive"></div>`;
   if (g === 'draw') return `<div style="display:flex;gap:2.4vw;height:100%;align-items:center">
@@ -1172,6 +1246,11 @@ let bDrawn = new Set(), bCvRound = '';
 function tick2(){
   if (ST.phase !== 'live') return;
   const t = now();
+  if (ST.game === 'bal' && $('bBalN')){
+    const done = Object.keys(players).filter(p => balCount(balStr(play[p])) >= BAL_ITEMS.length);
+    $('bBalN').textContent = done.length + ' / ' + Object.keys(players).length;
+    $('bList').innerHTML = done.map(p => `<div class="row" style="font-size:2.2vh;padding:.3vh 0"><span style="flex:1;font-weight:700">${esc(playerName(players,p))}</span><span class="sub" style="font-size:2vh">완료</span></div>`).join('');
+  }
   if (ST.game === 'ennea' && $('bEnN')){
     const done = Object.keys(players).filter(p => Object.keys(play[p] || {}).length >= ENNEA_ITEMS.length);
     $('bEnN').textContent = done.length + ' / ' + Object.keys(players).length;
