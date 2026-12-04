@@ -983,6 +983,11 @@ function investAdjust(rd, cash, a, k, delta){
   const out = Object.assign({}, c.a); if (v > 0) out[k] = v; else delete out[k];
   return out;
 }
+// 금액을 직접 정하기 (만 원 단위 절대값). 넣을 수 있는 만큼만 들어감
+function investSet(rd, cash, a, k, v){
+  const c = investClean(rd, cash, a);
+  return investAdjust(rd, cash, a, k, (Math.round(Number(v)) || 0) - (c.a[k] || 0));
+}
 function investSettle(rd, cashMap, bets){
   const teams = {};
   Object.keys(cashMap).forEach(t => {

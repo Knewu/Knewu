@@ -1048,6 +1048,11 @@ function investAdjust(rd, cash, a, k, delta){
   const out = Object.assign({}, c.a); if (v > 0) out[k] = v; else delete out[k];
   return out;
 }
+// 금액을 직접 정하기 (만 원 단위 절대값). 넣을 수 있는 만큼만 들어감
+function investSet(rd, cash, a, k, v){
+  const c = investClean(rd, cash, a);
+  return investAdjust(rd, cash, a, k, (Math.round(Number(v)) || 0) - (c.a[k] || 0));
+}
 function investSettle(rd, cashMap, bets){
   const teams = {};
   Object.keys(cashMap).forEach(t => {
@@ -1110,6 +1115,7 @@ onValue(R('state'), s => { RAW = normState(s.val()); syncState(); render(); });
 
 function onStateChange(prev){
   const g = ST.game, round = ST.round || '';
+  if (g !== 'invest' && typeof closeIvSheet === 'function') closeIvSheet();
   const key = (PLAY_GAMES.includes(g) && round) ? g + '/' + round : '';
   if (key !== playKey){
     if (playUnsub) { playUnsub(); playUnsub = null; }
@@ -1994,10 +2000,10 @@ function investView(){
   return head + news + `<div class="card center"><div class="muted">우리 팀 돈</div><div style="font-size:28px;font-weight:900">${fmtWon(cash)}</div>
       <div class="muted" id="ivLeft" style="margin-top:4px"></div><div class="big gold" id="ivTime" style="font-size:40px"></div></div>
     <div class="card"><div class="sec-t">어디에 넣을까 (${esc(rd.to)}에 결과 공개)</div>
-    ${rd.assets.map(x => `<div style="padding:10px 0;border-bottom:1px solid var(--line)"><div style="display:flex;justify-content:space-between;gap:8px;align-items:baseline"><span style="font-weight:700">${esc(x.n)}</span><span style="font-weight:900;color:var(--gold)" id="ivA_${x.k}">0 원</span></div>
+    ${rd.assets.map(x => `<div style="padding:10px 0;border-bottom:1px solid var(--line)"><div style="display:flex;justify-content:space-between;gap:8px;align-items:baseline"><span style="font-weight:700">${esc(x.n)}</span><span data-ivset="${x.k}" style="font-weight:900;color:var(--gold);border:1px solid var(--line);border-radius:8px;padding:4px 10px;cursor:pointer;white-space:nowrap"><span id="ivA_${x.k}">0 원</span> ✎</span></div>
       <div class="muted" style="margin:2px 0 8px">${esc(x.d)}</div>
       <div style="display:flex;gap:6px"><button class="sm" data-iv="${x.k}" data-d="${-(x.cap || step)}" style="flex:1">− ${fmtWon(x.cap || step).replace(' 원', '')}</button><button class="sm" data-iv="${x.k}" data-d="${x.cap || step}" style="flex:1">+ ${fmtWon(x.cap || step).replace(' 원', '')}</button><button class="sm" data-iv="${x.k}" data-d="all" style="flex:1">${x.cap ? '최대' : '남은 돈 전부'}</button></div></div>`).join('')}
-    <div class="muted" style="margin-top:10px">안 넣은 돈은 현금으로 그대로 가져가요. 팀원 누구나 고칠 수 있고, 마감 때 화면에 보이는 금액이 팀 결정이에요.</div></div>
+    <div class="muted" style="margin-top:10px">금액(✎)을 누르면 원하는 만큼 직접 적을 수 있어요. 안 넣은 돈은 현금으로 그대로 가져가요. 팀원 누구나 고칠 수 있고, 마감 때 화면에 보이는 금액이 팀 결정이에요.</div></div>
     <button class="btn ghost" id="ivClear">전부 빼기</button>`;
 }
 function bindInvest(){
@@ -2006,10 +2012,36 @@ function bindInvest(){
   const push = fn => { if (!t || now() > v.closeAt) return; runTransaction(R(path), cur => ({a: fn((cur && cur.a) || {}), by: me().name})); };
   document.querySelectorAll('[data-iv]').forEach(b => b.onclick = () => { const d = b.dataset.d === 'all' ? 'all' : Number(b.dataset.d); push(a => investAdjust(rd, cash, a, b.dataset.iv, d)); });
   if ($('ivClear')) $('ivClear').onclick = () => push(() => ({}));
+  document.querySelectorAll('[data-ivset]').forEach(el => el.onclick = () => {
+    if (!t || now() > v.closeAt) return;
+    const x = rd.assets.find(y => y.k === el.dataset.ivset), c = investClean(rd, cash, invBet().a), cur = c.a[x.k] || 0, max = Math.min(cur + c.left, x.cap || Infinity);
+    closeIvSheet();
+    const sh = document.createElement('div'); sh.id = 'ivSheet';
+    sh.style.cssText = 'position:fixed;inset:0;z-index:50;background:rgba(26,35,50,.45);display:flex;align-items:flex-end;justify-content:center';
+    sh.innerHTML = `<div style="background:#fff;color:#1A2332;width:100%;max-width:520px;border-radius:16px 16px 0 0;padding:18px 16px 22px">
+      <div style="font-size:18px;font-weight:900">${esc(x.n)}에 얼마 넣을까</div>
+      <div style="color:#6B7280;margin:4px 0 12px">최대 ${fmtWon(max)}까지 · 만 원 단위로 적어요</div>
+      <div style="display:flex;align-items:center;gap:8px"><input id="ivIn" type="number" inputmode="numeric" min="0" step="1" value="${cur || ''}" placeholder="0" style="flex:1;min-width:0;font-size:24px;font-weight:900;padding:10px 12px;border:2px solid #1A6BB8;border-radius:10px;text-align:right"><span style="font-weight:700">만 원</span></div>
+      <div id="ivPrev" style="color:#1A6BB8;font-weight:700;margin:8px 0 14px;text-align:right;min-height:20px"></div>
+      <div style="display:flex;gap:8px"><button class="sm" id="ivMax" style="flex:1">최대로</button><button class="sm" id="ivNo" style="flex:1">취소</button><button class="sm" id="ivOk" style="flex:1.4;background:#B8341B;color:#fff;border-color:#B8341B">넣기</button></div></div>`;
+    document.body.appendChild(sh);
+    const inp = sh.querySelector('#ivIn'), prev = sh.querySelector('#ivPrev');
+    const val = () => Math.max(0, Math.round(Number(inp.value) || 0));
+    const show = () => { const n = val(); prev.textContent = n > max ? fmtWon(max) + '까지만 들어가요' : fmtWon(n); };
+    inp.oninput = show; show();
+    sh.querySelector('#ivMax').onclick = () => { inp.value = max; show(); };
+    sh.querySelector('#ivNo').onclick = closeIvSheet;
+    sh.onclick = e => { if (e.target === sh) closeIvSheet(); };
+    const ok = () => { const n = val(); push(a => investSet(rd, cash, a, x.k, n)); closeIvSheet(); };
+    sh.querySelector('#ivOk').onclick = ok; inp.onkeydown = e => { if (e.key === 'Enter') ok(); };
+    setTimeout(() => { inp.focus(); inp.select(); }, 30);
+  });
   tickInvest();
 }
+function closeIvSheet(){ const s = document.getElementById('ivSheet'); if (s) s.remove(); }
 function tickInvest(){
-  const v = ST.inv; if (!v) return;
+  const v = ST.inv; if (!v || v.step !== 'bet' || now() > v.closeAt || ST.game !== 'invest') closeIvSheet();
+  if (!v) return;
   const tm = $('ivTime'); if (tm) tm.textContent = v.step === 'bet' ? Math.max(0, Math.ceil((v.closeAt - now()) / 1000)) : '';
   if (v.step !== 'bet' || !$('ivLeft')) return;
   const t = myTeam(), rd = INVEST_ROUNDS[v.r], cash = Number((v.cash || {})[t]) || 0, bet = invBet(), c = investClean(rd, cash, bet.a);
