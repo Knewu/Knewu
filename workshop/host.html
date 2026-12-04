@@ -905,20 +905,13 @@ function presTick(){
 let RAW = {game:'lobby'}, menuForce = false, roomSetup = false, advBusy = false, pkPending = null;
 const FLOW = ['ennea','tug','nunchi','piano','mugung','draw','bomb','chicken','t10','minor'];
 function effState(){
-  if ((RAW.game || 'lobby') === 'lobby' && !menuForce && !PK.done(ROOMD, now(), 8000)) return {game:'room', phase:'live', round:'auto'};
+  if ((RAW.game || 'lobby') === 'lobby' && !menuForce && !PK.done(ROOMD, now(), 15000)) return {game:'room', phase:'live', round:'auto'};
   return RAW;
 }
 function syncState(){
   const n = effState();
   if (JSON.stringify(n) === JSON.stringify(ST)) return false;
   ST = n; finalizing = false; syncPlay(); return true;
-}
-function autoAdvance(){
-  if (advBusy || (RAW.game || 'lobby') !== 'lobby' || ROOMD.adv || !PK.done(ROOMD, now(), 8000)) return;
-  advBusy = true;
-  runTransaction(R('room/adv'), v => v ? undefined : 1)
-    .then(r => { if (r && r.committed) return set(R('state'), {game:'ennea', phase:'live', round: newRound(), mode:'mix'}); })
-    .catch(() => {}).then(() => { setTimeout(() => { advBusy = false; }, 3000); });
 }
 let pts = {tug:2, nunchi:1};
 let mugGoal = 50;
@@ -1164,7 +1157,7 @@ function roomSetupPanel(){
 function roomPanel(){
   if (roomDone()){
     return `<div class="pk-final"><h2>방 배정 결과</h2>${PK.resultRows(ROOMD, ROOM_HOST)}</div>
-      <div class="card muted">잠시 뒤 자동으로 에니어그램 팀 짜기로 넘어가요. 호실은 메뉴 → 랜덤 숙소 배정에서 적을 수 있어요.</div>
+      <div class="card muted">잠시 뒤 메뉴로 돌아가요. 참가자 폰은 대기 화면에 「내 방」이 계속 보여요. 호실은 메뉴 → 랜덤 숙소 배정에서 적고, 팀 짜기는 저녁에 메뉴에서 열면 돼요.</div>
       <div class="pk-cab"><canvas id="pkCv"></canvas></div>`;
   }
   return `<div class="pk-tray"><div class="pk-tray-h"><span>쏠 구슬 고르기 (기본: 총무)</span><span id="pkLeft"></span></div><div class="pk-balls" id="pkBalls"></div></div>
@@ -1877,7 +1870,6 @@ function tick(){
   presTick();
   if (!started) return;
   if (syncState()){ render(); return; }
-  autoAdvance();
   if (TAB !== 'run' || ST.phase !== 'live') return;
   const t = now();
   if (ST.game === 'tug'){

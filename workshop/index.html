@@ -944,23 +944,16 @@ onValue(R('players'), s => {
 onValue(R('config'), s => { cfg = s.val() || {}; render(); });
 onValue(R('room'), s => { ROOMD = s.val() || {}; syncState(); render(); });
 onValue(R('scores'), s => { scores = s.val() || {}; render(); });
-// 사회자가 아무것도 안 열었으면(대기) 방 뽑기가 기본. 다 뽑고 8초 뒤 팀 짜기로 자동 진행
+// 사회자가 아무것도 안 열었으면(대기) 방 뽑기가 기본. 다 뽑으면 15초 뒤 대기 화면으로
 let RAW = {game:'lobby'}, advBusy = false, pkPending = null;
 function effState(){
-  if ((RAW.game || 'lobby') === 'lobby' && !PK.done(ROOMD, now(), 8000)) return {game:'room', phase:'live', round:'auto'};
+  if ((RAW.game || 'lobby') === 'lobby' && !PK.done(ROOMD, now(), 15000)) return {game:'room', phase:'live', round:'auto'};
   return RAW;
 }
 function syncState(){
   const n = effState();
   if (JSON.stringify(n) === JSON.stringify(ST)) return false;
   const prev = ST; ST = n; onStateChange(prev); return true;
-}
-function autoAdvance(){
-  if (advBusy || !me() || (RAW.game || 'lobby') !== 'lobby' || ROOMD.adv || !PK.done(ROOMD, now(), 8000)) return;
-  advBusy = true;
-  runTransaction(R('room/adv'), v => v ? undefined : 1)
-    .then(r => { if (r && r.committed) return set(R('state'), {game:'ennea', phase:'live', round:'r' + Date.now().toString(36), mode:'mix'}); })
-    .catch(() => {}).then(() => { setTimeout(() => { advBusy = false; }, 3000); });
 }
 onValue(R('state'), s => { RAW = normState(s.val()); syncState(); render(); });
 
@@ -1171,7 +1164,7 @@ function roomView(){
   return `${done ? final : `<button class="pk-go" id="pkGo" disabled>내 구슬 떨어뜨리기</button><div class="pk-msg" id="pkMsg" style="min-height:48px"></div>`}
     <div class="pk-cab"><canvas id="pkCv" aria-label="파친코 판"></canvas></div>
     ${done ? '' : `<div class="pk-tray"><div class="pk-tray-h"><span>아직 안 떨어진 구슬</span><span id="pkLeft"></span></div><div class="pk-balls" id="pkBalls"></div></div>`}
-    <div class="muted center">${done ? '잠시 뒤 팀 짜기로 넘어가요' : '내 구슬은 빨간 테두리예요. 모든 폰에 같은 장면이 보여요.'}</div>`;
+    <div class="muted center">${done ? '잠시 뒤 대기 화면으로 가요. 내 방은 거기서 계속 볼 수 있어요' : '내 구슬은 빨간 테두리예요. 모든 폰에 같은 장면이 보여요.'}</div>`;
 }
 function canShoot(){ const n = myRole(); return !!(n && !pkPending && ROOM_PEOPLE.includes(n) && PK.roomOf(ROOMD, n) < 0); }
 function bindRoom(){
@@ -1886,7 +1879,6 @@ function resultView(){
 // ── 시계 (카운트다운·타이머)
 function tick(){
   if (syncState()){ render(); return; }
-  autoAdvance();
   const cd = $('cd');
   const showCd = isLive() && ST.startAt && now() < ST.startAt && me() && !screenKey.startsWith('result');
   if (showCd){
