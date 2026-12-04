@@ -149,8 +149,8 @@ const MUGUNG_GRACE = 250;    // 빨간불 받은 직후 봐주는 시간(ms)
 const TUG_SECONDS = 10;
 const COUNTDOWN_MS = 3500;
 const GAME_TITLES = {lobby:'대기', room:'랜덤 숙소 배정', tug:'폰 줄다리기', nunchi:'눈치게임', mugung:'무궁화 꽃이 피었습니다',
-  ennea:'에니어그램 팀 짜기', piano:'인간 피아노', draw:'릴레이 캐치마인드', bomb:'폭탄 해체', t10:'10초 맞히기', minor:'소수파 생존', chicken:'치킨 버튼', telep:'텔레파시', numq:'숫자 감 잡기', clue:'단서 추리'};
-const PLAY_GAMES = ['ennea','tug','nunchi','mugung','piano','draw','bomb','t10','minor','chicken','telep','numq','clue'];
+  ennea:'에니어그램 팀 짜기', piano:'인간 피아노', draw:'릴레이 캐치마인드', bomb:'폭탄 해체', t10:'10초 맞히기', minor:'소수파 생존', chicken:'치킨 버튼', telep:'텔레파시', numq:'숫자 감 잡기', clue:'단서 추리', invest:'타임머신 투자'};
+const PLAY_GAMES = ['ennea','tug','nunchi','mugung','piano','draw','bomb','t10','minor','chicken','telep','numq','clue','invest'];
 
 function esc(t){ return String(t==null?'':t).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
 function teamName(cfg, t){ return (cfg && cfg.teamNames && cfg.teamNames[t]) || DEFAULT_TEAM_NAMES[t] || '미배정'; }
@@ -1006,8 +1006,66 @@ function tqRevealHtml(g, q, cfg, myT){
   return `<div class="card center"><div class="muted">정답</div><div style="font-size:38px;font-weight:900">${esc(q.ans)}</div></div>
     <div class="card">${ids.map(t => row(t, res[t].a ? esc(res[t].a) + (res[t].ok ? ' ⭕' : ' ❌') : '답 없음', res[t].a ? res[t].k + '번째 단서에서 제출' : '')).join('')}</div>`;
 }
-function tqRankHtml(rows, cfg){
-  return rows.map(r => `<div class="row"><span class="num">${r.rank}</span><span class="dot" style="background:${teamColor(r.team)}"></span><span style="flex:1;font-weight:700">${esc(teamName(cfg, r.team))}</span><span class="muted">${r.total}점</span></div>`).join('');
+function tqRankHtml(rows, cfg, fmt){
+  return rows.map(r => `<div class="row"><span class="num">${r.rank}</span><span class="dot" style="background:${teamColor(r.team)}"></span><span style="flex:1;font-weight:700">${esc(teamName(cfg, r.team))}</span><span class="muted">${fmt ? fmt(r.total) : r.total + '점'}</span></div>`).join('');
+}
+
+// ───────── 타임머신 투자: 1980년 말부터 10년씩, 팀 돈을 나눠 넣고 다음 구간 결과로 불리기
+// 금액 단위는 만 원. 배수는 원화 기준 대략값(세금·배당 제외). 출처와 계산은 진행안 문서에 정리
+const INVEST_SEED = 3000;   // 3,000만 원 = 1980년 압구정 현대 30평대 한 채 값쯤 (추정)
+const INVEST_SECS = 120;
+const INVEST_ROUNDS = [
+  {from: '1980년 말', to: '1990년 말', news: ['12월, 컬러 TV 방송이 시작됐다', '오일쇼크로 물가가 치솟고 성장률은 마이너스', '금값이 1월에 사상 최고를 찍고 내려오는 중', '은행 정기예금 금리가 연 18%대', '미국에서 애플이라는 컴퓨터 회사가 막 상장했다'],
+   assets: [{k: 'apt', n: '압구정 현대아파트', d: '30평대 한 채가 3,000만 원쯤', m: 7}, {k: 'stk', n: '한국 주식', d: '종합주가지수 100 근처', m: 6.5}, {k: 'aapl', n: '애플 주식', d: '이달에 막 상장한 회사', m: 2.7}, {k: 'dep', n: '은행 정기예금', d: '연 18%대', m: 2.6}, {k: 'gold', n: '금', d: '올해 초가 사상 최고가', m: 0.7}]},
+  {from: '1990년 말', to: '2000년 말', news: ['주가지수가 작년에 1000을 넘었다가 올해 23% 빠졌다', '분당·일산 신도시 아파트가 한창 지어지는 중', '이라크가 쿠웨이트를 침공해 전쟁 직전', '독일이 통일됐다', '정기예금 금리는 연 10%'],
+   assets: [{k: 'apt', n: '압구정 현대아파트', d: '10년 새 7배 올랐다', m: 2}, {k: 'stk', n: '한국 주식', d: '종합주가지수 700 근처', m: 0.7}, {k: 'aapl', n: '애플 주식', d: '매킨토시로 잘나가는 중', m: 1.2}, {k: 'dep', n: '은행 정기예금', d: '연 10%', m: 2.4}, {k: 'gold', n: '금', d: '10년째 내리막', m: 1.2}]},
+  {from: '2000년 말', to: '2010년 말', news: ['닷컴 거품이 꺼지며 코스피가 1년 새 반토막', '애플 주가는 1년 새 71% 폭락, 망한다는 말까지', '외환위기 3년째, 구조조정이 한창', '금값은 20년째 내리막', '정기예금 금리는 연 7%'],
+   assets: [{k: 'apt', n: '압구정 현대아파트', d: '외환위기 때 빠졌다가 회복', m: 3.3}, {k: 'sec', n: '삼성전자 주식', d: '1년 새 40% 빠졌다', m: 6}, {k: 'aapl', n: '애플 주식', d: '1년 새 71% 폭락', m: 39}, {k: 'dep', n: '은행 정기예금', d: '연 7%', m: 1.5}, {k: 'gold', n: '금', d: '20년 만의 바닥권', m: 4.6}]},
+  {from: '2010년 말', to: '2020년 말', news: ['금융위기를 넘기고 코스피가 2000을 회복', '아이폰4와 갤럭시S가 나왔다', '금값이 사상 최고를 새로 썼다', '강남 집값은 꼭지라는 말이 많다', '미국 기술주(나스닥)는 아직 닷컴 거품 때 고점의 절반'],
+   assets: [{k: 'apt', n: '압구정 현대아파트', d: '30평대 13억 원쯤 · 고점 논란', m: 1.7}, {k: 'sec', n: '삼성전자 주식', d: '10년 새 6배 올랐다', m: 4.3}, {k: 'aapl', n: '애플 주식', d: '10년 새 39배 올랐다', m: 11}, {k: 'ndq', n: '나스닥 지수', d: '미국 기술주 묶음 · 닷컴 고점의 절반', m: 4.6}, {k: 'gold', n: '금', d: '사상 최고가', m: 1.3}]},
+  {from: '2020년 말', to: '지금 (2026년 12월)', news: ['코로나 한복판, 백신 접종이 막 시작됐다', '동학개미 열풍에 코스피 사상 최고 · 삼성전자 8만 원 돌파', '테슬라 주가가 1년 새 8배가 됐다', '비트코인이 1년 새 4배 올라 3만 달러 코앞', '기준금리 0.5% · 집값 급등'],
+   assets: [{k: 'apt', n: '압구정 현대아파트', d: '30평대 22억 원쯤', m: 2.1}, {k: 'sec', n: '삼성전자 주식', d: '8만 전자 · 사상 최고가', m: 2.4}, {k: 'aapl', n: '애플 주식', d: '10년 새 11배 올랐다', m: 3.2}, {k: 'tsla', n: '테슬라 주식', d: '1년 새 8배 올랐다', m: 2.2}, {k: 'btc', n: '비트코인', d: '1년 새 4배 · 3만 달러 코앞', m: 2.2}, {k: 'gold', n: '금', d: '10년 만에 가장 많이 오른 해', m: 2.5}]}];
+function fmtWon(man){
+  man = Math.round(Number(man) || 0);
+  const jo = Math.floor(man / 1e8), eok = Math.floor(man % 1e8 / 1e4), rest = man % 1e4, p = [];
+  if (jo) p.push(jo.toLocaleString() + '조'); if (eok) p.push(eok.toLocaleString() + '억'); if (rest && !jo) p.push(rest.toLocaleString() + '만');
+  return (p.join(' ') || '0') + ' 원';
+}
+function fmtMult(m){ return m >= 100 ? Math.round(m).toLocaleString() + '배' : (Math.round(m * 10) / 10) + '배'; }
+function investStep(cash){ return Math.max(1, Math.round(cash / 10)); }
+// 한 팀의 배분을 규칙에 맞게 다듬기: 음수·한도·보유 현금 초과를 잘라냄
+function investClean(rd, cash, a){
+  const out = {}; let left = Math.max(0, Math.round(cash));
+  rd.assets.forEach(x => { let v = Math.max(0, Math.round(Number((a || {})[x.k]) || 0)); if (x.cap) v = Math.min(v, x.cap); v = Math.min(v, left); if (v > 0){ out[x.k] = v; left -= v; } });
+  return {a: out, left};
+}
+// 버튼 한 번: delta만큼 더하거나 빼기, 'all'이면 남은 현금 전부
+function investAdjust(rd, cash, a, k, delta){
+  const c = investClean(rd, cash, a), x = rd.assets.find(y => y.k === k); if (!x) return c.a;
+  const cur = c.a[k] || 0, max = Math.min(cur + c.left, x.cap || Infinity);
+  let v = delta === 'all' ? max : cur + delta;
+  v = Math.max(0, Math.min(max, Math.round(v)));
+  const out = Object.assign({}, c.a); if (v > 0) out[k] = v; else delete out[k];
+  return out;
+}
+function investSettle(rd, cashMap, bets){
+  const teams = {};
+  Object.keys(cashMap).forEach(t => {
+    const before = Math.round(Number(cashMap[t]) || 0), c = investClean(rd, before, ((bets || {})['t' + t] || {}).a);
+    let after = c.left; rd.assets.forEach(x => { after += (c.a[x.k] || 0) * x.m; });
+    teams[t] = {before, after: Math.round(after), a: c.a, left: c.left};
+  });
+  return teams;
+}
+function investRevealHtml(rd, res, cfg, myT){
+  const ms = rd.assets.slice().sort((a, b) => b.m - a.m), top = Math.min(ms[0].m, 40);
+  const ids = Object.keys(res || {}).map(Number).sort((a, b) => res[b].after - res[a].after);
+  return `<div class="card"><div class="sec-t">${esc(rd.to)} 결과</div>${ms.map(x => `<div class="row"><span style="flex:1;font-weight:700">${esc(x.n)}</span>
+      <span style="width:34%;height:10px;border-radius:5px;background:var(--line);overflow:hidden"><span style="display:block;height:100%;width:${Math.max(3, Math.min(100, x.m / top * 100))}%;background:${x.m >= 1 ? 'var(--gold)' : 'var(--accent)'}"></span></span>
+      <span style="width:76px;text-align:right;font-weight:900;color:${x.m >= 1 ? 'var(--gold)' : 'var(--accent)'}">${fmtMult(x.m)}</span></div>`).join('')}</div>
+    <div class="card"><div class="sec-t">팀 자산</div>${ids.map((t, i) => `<div class="row" style="align-items:flex-start${Number(myT) === t ? ';box-shadow:inset 4px 0 0 var(--accent);padding-left:10px' : ''}"><span class="num">${i + 1}</span><span class="dot" style="background:${teamColor(t)};margin-top:6px"></span>
+      <div style="flex:1"><div style="font-weight:700">${esc(teamName(cfg, t))}</div><div class="muted" style="margin-top:2px">${rd.assets.filter(x => res[t].a && res[t].a[x.k]).map(x => esc(x.n.split(' ')[0]) + ' ' + fmtWon(res[t].a[x.k])).concat(res[t].left ? ['현금 ' + fmtWon(res[t].left)] : []).join(' · ') || '투자 안 함'}</div></div>
+      <div style="text-align:right"><div style="font-weight:900">${fmtWon(res[t].after)}</div><div class="muted">${fmtWon(res[t].before)}에서</div></div></div>`).join('')}</div>`;
 }
 
 const R = p => ref(db, ROOT + '/' + p);
@@ -1135,6 +1193,7 @@ function screenKeyNow(){
   if (g === 'bomb') return ['bomb', r, myTeam(), bombRole(), teamMembers(players, myTeam()).join(',')].join('|');
   if (g === 't10') return ['t10', r, inAlive()].join('|');
   if (TQ_GAMES.includes(g)){ const q = ST.q, t = myTeam(); return ['tq', g, r, q ? q.n : 0, !!(q && q.closed), t, !!(q && g === 'clue' && ((play||{})['q' + q.n]||{})['t' + t])].join('|'); }
+  if (g === 'invest'){ const v = ST.inv || {}; return ['inv', r, v.r, v.step, myTeam(), JSON.stringify((v.cash||{})[myTeam()]||0)].join('|'); }
   if (g === 'minor') return ['minor', r, inAlive(), (ST.q||{}).n, !!(ST.q||{}).closed].join('|');
   if (g === 'chicken') return ['chicken', r, inAlive()].join('|');
   return 'lobby';
@@ -1160,6 +1219,7 @@ function buildScreen(){
   if (g === 'bomb') return bombView();
   if (g === 't10') return t10View();
   if (TQ_GAMES.includes(g)) return tqView();
+  if (g === 'invest') return investView();
   if (g === 'minor') return minorView();
   if (g === 'chicken') return chickenView();
   return lobbyView();
@@ -1184,6 +1244,7 @@ function bindScreen(){
   const tb2 = $('tBtn');
   if (tb2) tb2.addEventListener('pointerdown', onT10Press, {passive:false});
   if (TQ_GAMES.includes(ST.game)) bindTq();
+  if (ST.game === 'invest') bindInvest();
   if (ST.game === 'minor') bindMinor();
   if (ST.game === 'ennea') bindEnnea();
   const cb = $('cBtn');
@@ -1334,6 +1395,7 @@ function lobbyView(){
 
 // ── 게임 소개 (사회자가 게임을 열고 시작 전)
 const RULES = {
+  invest: ['1980년 말로 돌아가요 · 팀마다 3,000만 원(압구정 30평대 한 채 값)으로 시작', '아파트·주식·금·예금에 나눠 넣으면 10년 뒤 결과로 돈이 불어나요', '5번 반복해서 지금(2026년) 제일 부자인 팀이 승리 · 팀원 누구나 금액을 고칠 수 있어요'],
   telep: ['질문이 뜨면 각자 답을 써요 · 상의 금지!', '같은 답을 쓴 팀원이 많을수록 점수', '20초 안에 제출 · 마감 전까지 고칠 수 있어요'],
   numq: ['숫자 문제가 나와요 · 팀끼리 상의하세요', '팀에서 아무나 한 명이 팀 답을 입력 (고칠 수 있어요)', '정답에 가장 가까운 팀부터 3·2·1점'],
   clue: ['단서가 8초마다 하나씩 열려요 · 팀끼리 상의하세요', '빨리 맞힐수록 큰 점수 (첫 단서 5점 → 마지막 1점)', '답은 팀당 딱 한 번! 틀리면 0점'],
@@ -1359,7 +1421,7 @@ function introView(){
   return `<div class="center" style="padding:14px 0 4px"><div class="muted">곧 시작</div>
     <div style="font-size:30px;font-weight:900;margin-top:4px">${esc(GAME_TITLES[g]||'')}</div></div>
     <div class="card"><div class="sec-t">규칙</div>${rules}</div>${teamLine}
-    <div class="muted center" style="margin-top:auto">${g === 'ennea' || g === 'minor' || g === 'room' || TQ_GAMES.includes(g) ? '사회자가 시작하면 바로 화면이 바뀌어요' : '사회자가 시작하면 3초 카운트다운 뒤에 바로 시작돼요'}</div>`;
+    <div class="muted center" style="margin-top:auto">${g === 'ennea' || g === 'minor' || g === 'room' || g === 'invest' || TQ_GAMES.includes(g) ? '사회자가 시작하면 바로 화면이 바뀌어요' : '사회자가 시작하면 3초 카운트다운 뒤에 바로 시작돼요'}</div>`;
 }
 
 // ── 줄다리기
@@ -1918,6 +1980,44 @@ function tickTq(){
   const b = $('tqSend'); if (b) b.disabled = now() > q.closeAt;
 }
 
+// ── 타임머신 투자
+function invBet(){ const v = ST.inv; return (v && ((play||{})['r' + v.r] || {})['t' + myTeam()]) || {}; }
+function investView(){
+  const v = ST.inv, t = myTeam();
+  if (!v) return `<div class="grow"><div style="font-size:22px;font-weight:900">곧 시작</div><div class="muted center">${RULES.invest[0]}</div></div>`;
+  const rd = INVEST_ROUNDS[v.r], cash = Number((v.cash || {})[t]) || 0;
+  const head = `<div class="center muted">${v.r + 1} / ${INVEST_ROUNDS.length} 라운드</div>`;
+  if (v.step === 'reveal') return head + `<div class="center" style="font-size:24px;font-weight:900">10년 뒤… ${esc(rd.to)}</div>` + investRevealHtml(rd, v.res, cfg, t) + `<div class="muted center">사회자가 넘기면 다음 시대로 가요</div>`;
+  const news = `<div class="card"><div style="font-size:26px;font-weight:900">${esc(rd.from)}</div><div class="muted" style="margin:2px 0 8px">지금 세상은 이래요</div>${rd.news.map(n => `<div style="padding:4px 0;font-weight:500">· ${esc(n)}</div>`).join('')}</div>`;
+  if (!t) return head + news + `<div class="big gold" id="ivTime" style="font-size:44px"></div><div class="muted center">팀이 없어서 구경 중이에요</div>`;
+  const step = investStep(cash);
+  return head + news + `<div class="card center"><div class="muted">우리 팀 돈</div><div style="font-size:28px;font-weight:900">${fmtWon(cash)}</div>
+      <div class="muted" id="ivLeft" style="margin-top:4px"></div><div class="big gold" id="ivTime" style="font-size:40px"></div></div>
+    <div class="card"><div class="sec-t">어디에 넣을까 (${esc(rd.to)}에 결과 공개)</div>
+    ${rd.assets.map(x => `<div style="padding:10px 0;border-bottom:1px solid var(--line)"><div style="display:flex;justify-content:space-between;gap:8px;align-items:baseline"><span style="font-weight:700">${esc(x.n)}</span><span style="font-weight:900;color:var(--gold)" id="ivA_${x.k}">0 원</span></div>
+      <div class="muted" style="margin:2px 0 8px">${esc(x.d)}</div>
+      <div style="display:flex;gap:6px"><button class="sm" data-iv="${x.k}" data-d="${-(x.cap || step)}" style="flex:1">− ${fmtWon(x.cap || step).replace(' 원', '')}</button><button class="sm" data-iv="${x.k}" data-d="${x.cap || step}" style="flex:1">+ ${fmtWon(x.cap || step).replace(' 원', '')}</button><button class="sm" data-iv="${x.k}" data-d="all" style="flex:1">${x.cap ? '최대' : '남은 돈 전부'}</button></div></div>`).join('')}
+    <div class="muted" style="margin-top:10px">안 넣은 돈은 현금으로 그대로 가져가요. 팀원 누구나 고칠 수 있고, 마감 때 화면에 보이는 금액이 팀 결정이에요.</div></div>
+    <button class="btn ghost" id="ivClear">전부 빼기</button>`;
+}
+function bindInvest(){
+  const v = ST.inv; if (!v || v.step !== 'bet'){ tickInvest(); return; }
+  const t = myTeam(), rd = INVEST_ROUNDS[v.r], cash = Number((v.cash || {})[t]) || 0, path = 'play/invest/' + ST.round + '/r' + v.r + '/t' + t;
+  const push = fn => { if (!t || now() > v.closeAt) return; runTransaction(R(path), cur => ({a: fn((cur && cur.a) || {}), by: me().name})); };
+  document.querySelectorAll('[data-iv]').forEach(b => b.onclick = () => { const d = b.dataset.d === 'all' ? 'all' : Number(b.dataset.d); push(a => investAdjust(rd, cash, a, b.dataset.iv, d)); });
+  if ($('ivClear')) $('ivClear').onclick = () => push(() => ({}));
+  tickInvest();
+}
+function tickInvest(){
+  const v = ST.inv; if (!v) return;
+  const tm = $('ivTime'); if (tm) tm.textContent = v.step === 'bet' ? Math.max(0, Math.ceil((v.closeAt - now()) / 1000)) : '';
+  if (v.step !== 'bet' || !$('ivLeft')) return;
+  const t = myTeam(), rd = INVEST_ROUNDS[v.r], cash = Number((v.cash || {})[t]) || 0, bet = invBet(), c = investClean(rd, cash, bet.a);
+  rd.assets.forEach(x => { const el = $('ivA_' + x.k), s = fmtWon(c.a[x.k] || 0); if (el && el.textContent !== s) el.textContent = s; });
+  const l = '남은 현금 ' + fmtWon(c.left) + (bet.by ? ' · 마지막 입력 ' + bet.by : ''); if ($('ivLeft').textContent !== l) $('ivLeft').textContent = l;
+  const over = now() > v.closeAt; document.querySelectorAll('[data-iv]').forEach(b => { if (b.disabled !== over) b.disabled = over; });
+}
+
 // ── 소수파 생존
 function minorView(){
   const q = ST.q;
@@ -2020,7 +2120,7 @@ function resultView(){
       <span class="muted">${res.kind === 't10' ? (r.ms != null ? fmtSec2(r.ms) + '초' : '안 누름') : (r.v ? r.v + '점' : '펑 0점')}</span></div>`).join('')}</div>`;
   } else if (res.kind === 'tq'){
     const rows = asList(res.rows), w = rows[0];
-    body = `<div class="banner" style="background:${w && w.total > 0 ? teamColor(w.team) : 'var(--ivory)'}">${w && w.total > 0 ? esc(teamName(cfg, w.team)) + ' 1등!' : '점수 없음'}</div><div class="card">${tqRankHtml(rows, cfg)}</div>`;
+    body = `<div class="banner" style="background:${w && w.total > 0 ? teamColor(w.team) : 'var(--ivory)'}">${w && w.total > 0 ? esc(teamName(cfg, w.team)) + (res.game === 'invest' ? ' 최고 부자!' : ' 1등!') : '점수 없음'}</div><div class="card">${tqRankHtml(rows, cfg, res.game === 'invest' ? fmtWon : null)}</div>`;
   } else if (res.kind === 'minor'){
     const surv = asList(res.survivors).includes(PID);
     body = `<div class="banner" style="background:${surv ? 'var(--gold)' : 'var(--ivory)'}">${surv ? '최후의 생존자!' : '소수파 생존 끝'}</div>
@@ -2051,6 +2151,7 @@ function tick(){
   else if (ST.game === 'bomb') tickBomb();
   else if (ST.game === 't10') tickT10();
   else if (TQ_GAMES.includes(ST.game)) tickTq();
+  else if (ST.game === 'invest') tickInvest();
   else if (ST.game === 'minor') tickMinor();
   else if (ST.game === 'chicken') tickChicken();
 }

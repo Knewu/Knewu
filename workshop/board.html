@@ -38,6 +38,7 @@ body{font-family:"Noto Sans KR",'Pretendard Variable',Pretendard,-apple-system,s
 .top .sub{color:rgba(255,255,255,.7)}
 .gauge .mid{background:#1A2332}
 .stage.lit{--ivory:#fff;--ink:#1A2332;--sub:rgba(255,255,255,.85);--panel:rgba(0,0,0,.2);--line:rgba(255,255,255,.3);--gold:#FFE08A;--accent:#FFD0C4;color:#fff}
+#tqB{max-height:100%;overflow:auto;align-self:flex-start}
 #tqB .card{background:var(--panel);border:1px solid var(--line);border-radius:2vh;padding:2vh 3vh}
 #tqB .muted{color:var(--sub)}
 #tqB .num{width:5vh;font-weight:900;color:var(--gold)}
@@ -83,8 +84,8 @@ const MUGUNG_GRACE = 250;    // 빨간불 받은 직후 봐주는 시간(ms)
 const TUG_SECONDS = 10;
 const COUNTDOWN_MS = 3500;
 const GAME_TITLES = {lobby:'대기', room:'랜덤 숙소 배정', tug:'폰 줄다리기', nunchi:'눈치게임', mugung:'무궁화 꽃이 피었습니다',
-  ennea:'에니어그램 팀 짜기', piano:'인간 피아노', draw:'릴레이 캐치마인드', bomb:'폭탄 해체', t10:'10초 맞히기', minor:'소수파 생존', chicken:'치킨 버튼', telep:'텔레파시', numq:'숫자 감 잡기', clue:'단서 추리'};
-const PLAY_GAMES = ['ennea','tug','nunchi','mugung','piano','draw','bomb','t10','minor','chicken','telep','numq','clue'];
+  ennea:'에니어그램 팀 짜기', piano:'인간 피아노', draw:'릴레이 캐치마인드', bomb:'폭탄 해체', t10:'10초 맞히기', minor:'소수파 생존', chicken:'치킨 버튼', telep:'텔레파시', numq:'숫자 감 잡기', clue:'단서 추리', invest:'타임머신 투자'};
+const PLAY_GAMES = ['ennea','tug','nunchi','mugung','piano','draw','bomb','t10','minor','chicken','telep','numq','clue','invest'];
 
 function esc(t){ return String(t==null?'':t).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
 function teamName(cfg, t){ return (cfg && cfg.teamNames && cfg.teamNames[t]) || DEFAULT_TEAM_NAMES[t] || '미배정'; }
@@ -940,8 +941,66 @@ function tqRevealHtml(g, q, cfg, myT){
   return `<div class="card center"><div class="muted">정답</div><div style="font-size:38px;font-weight:900">${esc(q.ans)}</div></div>
     <div class="card">${ids.map(t => row(t, res[t].a ? esc(res[t].a) + (res[t].ok ? ' ⭕' : ' ❌') : '답 없음', res[t].a ? res[t].k + '번째 단서에서 제출' : '')).join('')}</div>`;
 }
-function tqRankHtml(rows, cfg){
-  return rows.map(r => `<div class="row"><span class="num">${r.rank}</span><span class="dot" style="background:${teamColor(r.team)}"></span><span style="flex:1;font-weight:700">${esc(teamName(cfg, r.team))}</span><span class="muted">${r.total}점</span></div>`).join('');
+function tqRankHtml(rows, cfg, fmt){
+  return rows.map(r => `<div class="row"><span class="num">${r.rank}</span><span class="dot" style="background:${teamColor(r.team)}"></span><span style="flex:1;font-weight:700">${esc(teamName(cfg, r.team))}</span><span class="muted">${fmt ? fmt(r.total) : r.total + '점'}</span></div>`).join('');
+}
+
+// ───────── 타임머신 투자: 1980년 말부터 10년씩, 팀 돈을 나눠 넣고 다음 구간 결과로 불리기
+// 금액 단위는 만 원. 배수는 원화 기준 대략값(세금·배당 제외). 출처와 계산은 진행안 문서에 정리
+const INVEST_SEED = 3000;   // 3,000만 원 = 1980년 압구정 현대 30평대 한 채 값쯤 (추정)
+const INVEST_SECS = 120;
+const INVEST_ROUNDS = [
+  {from: '1980년 말', to: '1990년 말', news: ['12월, 컬러 TV 방송이 시작됐다', '오일쇼크로 물가가 치솟고 성장률은 마이너스', '금값이 1월에 사상 최고를 찍고 내려오는 중', '은행 정기예금 금리가 연 18%대', '미국에서 애플이라는 컴퓨터 회사가 막 상장했다'],
+   assets: [{k: 'apt', n: '압구정 현대아파트', d: '30평대 한 채가 3,000만 원쯤', m: 7}, {k: 'stk', n: '한국 주식', d: '종합주가지수 100 근처', m: 6.5}, {k: 'aapl', n: '애플 주식', d: '이달에 막 상장한 회사', m: 2.7}, {k: 'dep', n: '은행 정기예금', d: '연 18%대', m: 2.6}, {k: 'gold', n: '금', d: '올해 초가 사상 최고가', m: 0.7}]},
+  {from: '1990년 말', to: '2000년 말', news: ['주가지수가 작년에 1000을 넘었다가 올해 23% 빠졌다', '분당·일산 신도시 아파트가 한창 지어지는 중', '이라크가 쿠웨이트를 침공해 전쟁 직전', '독일이 통일됐다', '정기예금 금리는 연 10%'],
+   assets: [{k: 'apt', n: '압구정 현대아파트', d: '10년 새 7배 올랐다', m: 2}, {k: 'stk', n: '한국 주식', d: '종합주가지수 700 근처', m: 0.7}, {k: 'aapl', n: '애플 주식', d: '매킨토시로 잘나가는 중', m: 1.2}, {k: 'dep', n: '은행 정기예금', d: '연 10%', m: 2.4}, {k: 'gold', n: '금', d: '10년째 내리막', m: 1.2}]},
+  {from: '2000년 말', to: '2010년 말', news: ['닷컴 거품이 꺼지며 코스피가 1년 새 반토막', '애플 주가는 1년 새 71% 폭락, 망한다는 말까지', '외환위기 3년째, 구조조정이 한창', '금값은 20년째 내리막', '정기예금 금리는 연 7%'],
+   assets: [{k: 'apt', n: '압구정 현대아파트', d: '외환위기 때 빠졌다가 회복', m: 3.3}, {k: 'sec', n: '삼성전자 주식', d: '1년 새 40% 빠졌다', m: 6}, {k: 'aapl', n: '애플 주식', d: '1년 새 71% 폭락', m: 39}, {k: 'dep', n: '은행 정기예금', d: '연 7%', m: 1.5}, {k: 'gold', n: '금', d: '20년 만의 바닥권', m: 4.6}]},
+  {from: '2010년 말', to: '2020년 말', news: ['금융위기를 넘기고 코스피가 2000을 회복', '아이폰4와 갤럭시S가 나왔다', '금값이 사상 최고를 새로 썼다', '강남 집값은 꼭지라는 말이 많다', '미국 기술주(나스닥)는 아직 닷컴 거품 때 고점의 절반'],
+   assets: [{k: 'apt', n: '압구정 현대아파트', d: '30평대 13억 원쯤 · 고점 논란', m: 1.7}, {k: 'sec', n: '삼성전자 주식', d: '10년 새 6배 올랐다', m: 4.3}, {k: 'aapl', n: '애플 주식', d: '10년 새 39배 올랐다', m: 11}, {k: 'ndq', n: '나스닥 지수', d: '미국 기술주 묶음 · 닷컴 고점의 절반', m: 4.6}, {k: 'gold', n: '금', d: '사상 최고가', m: 1.3}]},
+  {from: '2020년 말', to: '지금 (2026년 12월)', news: ['코로나 한복판, 백신 접종이 막 시작됐다', '동학개미 열풍에 코스피 사상 최고 · 삼성전자 8만 원 돌파', '테슬라 주가가 1년 새 8배가 됐다', '비트코인이 1년 새 4배 올라 3만 달러 코앞', '기준금리 0.5% · 집값 급등'],
+   assets: [{k: 'apt', n: '압구정 현대아파트', d: '30평대 22억 원쯤', m: 2.1}, {k: 'sec', n: '삼성전자 주식', d: '8만 전자 · 사상 최고가', m: 2.4}, {k: 'aapl', n: '애플 주식', d: '10년 새 11배 올랐다', m: 3.2}, {k: 'tsla', n: '테슬라 주식', d: '1년 새 8배 올랐다', m: 2.2}, {k: 'btc', n: '비트코인', d: '1년 새 4배 · 3만 달러 코앞', m: 2.2}, {k: 'gold', n: '금', d: '10년 만에 가장 많이 오른 해', m: 2.5}]}];
+function fmtWon(man){
+  man = Math.round(Number(man) || 0);
+  const jo = Math.floor(man / 1e8), eok = Math.floor(man % 1e8 / 1e4), rest = man % 1e4, p = [];
+  if (jo) p.push(jo.toLocaleString() + '조'); if (eok) p.push(eok.toLocaleString() + '억'); if (rest && !jo) p.push(rest.toLocaleString() + '만');
+  return (p.join(' ') || '0') + ' 원';
+}
+function fmtMult(m){ return m >= 100 ? Math.round(m).toLocaleString() + '배' : (Math.round(m * 10) / 10) + '배'; }
+function investStep(cash){ return Math.max(1, Math.round(cash / 10)); }
+// 한 팀의 배분을 규칙에 맞게 다듬기: 음수·한도·보유 현금 초과를 잘라냄
+function investClean(rd, cash, a){
+  const out = {}; let left = Math.max(0, Math.round(cash));
+  rd.assets.forEach(x => { let v = Math.max(0, Math.round(Number((a || {})[x.k]) || 0)); if (x.cap) v = Math.min(v, x.cap); v = Math.min(v, left); if (v > 0){ out[x.k] = v; left -= v; } });
+  return {a: out, left};
+}
+// 버튼 한 번: delta만큼 더하거나 빼기, 'all'이면 남은 현금 전부
+function investAdjust(rd, cash, a, k, delta){
+  const c = investClean(rd, cash, a), x = rd.assets.find(y => y.k === k); if (!x) return c.a;
+  const cur = c.a[k] || 0, max = Math.min(cur + c.left, x.cap || Infinity);
+  let v = delta === 'all' ? max : cur + delta;
+  v = Math.max(0, Math.min(max, Math.round(v)));
+  const out = Object.assign({}, c.a); if (v > 0) out[k] = v; else delete out[k];
+  return out;
+}
+function investSettle(rd, cashMap, bets){
+  const teams = {};
+  Object.keys(cashMap).forEach(t => {
+    const before = Math.round(Number(cashMap[t]) || 0), c = investClean(rd, before, ((bets || {})['t' + t] || {}).a);
+    let after = c.left; rd.assets.forEach(x => { after += (c.a[x.k] || 0) * x.m; });
+    teams[t] = {before, after: Math.round(after), a: c.a, left: c.left};
+  });
+  return teams;
+}
+function investRevealHtml(rd, res, cfg, myT){
+  const ms = rd.assets.slice().sort((a, b) => b.m - a.m), top = Math.min(ms[0].m, 40);
+  const ids = Object.keys(res || {}).map(Number).sort((a, b) => res[b].after - res[a].after);
+  return `<div class="card"><div class="sec-t">${esc(rd.to)} 결과</div>${ms.map(x => `<div class="row"><span style="flex:1;font-weight:700">${esc(x.n)}</span>
+      <span style="width:34%;height:10px;border-radius:5px;background:var(--line);overflow:hidden"><span style="display:block;height:100%;width:${Math.max(3, Math.min(100, x.m / top * 100))}%;background:${x.m >= 1 ? 'var(--gold)' : 'var(--accent)'}"></span></span>
+      <span style="width:76px;text-align:right;font-weight:900;color:${x.m >= 1 ? 'var(--gold)' : 'var(--accent)'}">${fmtMult(x.m)}</span></div>`).join('')}</div>
+    <div class="card"><div class="sec-t">팀 자산</div>${ids.map((t, i) => `<div class="row" style="align-items:flex-start${Number(myT) === t ? ';box-shadow:inset 4px 0 0 var(--accent);padding-left:10px' : ''}"><span class="num">${i + 1}</span><span class="dot" style="background:${teamColor(t)};margin-top:6px"></span>
+      <div style="flex:1"><div style="font-weight:700">${esc(teamName(cfg, t))}</div><div class="muted" style="margin-top:2px">${rd.assets.filter(x => res[t].a && res[t].a[x.k]).map(x => esc(x.n.split(' ')[0]) + ' ' + fmtWon(res[t].a[x.k])).concat(res[t].left ? ['현금 ' + fmtWon(res[t].left)] : []).join(' · ') || '투자 안 함'}</div></div>
+      <div style="text-align:right"><div style="font-weight:900">${fmtWon(res[t].after)}</div><div class="muted">${fmtWon(res[t].before)}에서</div></div></div>`).join('')}</div>`;
 }
 
 const R = p => ref(db, ROOT + '/' + p);
@@ -1015,7 +1074,7 @@ function build(){
       <div style="font-size:4vh;font-weight:900;color:${r.correct?teamColor(r.correct.team):'var(--ivory)'}">${r.correct ? esc(r.correct.name) + ' 정답! (' + esc(teamName(cfg,r.correct.team)) + ')' : '아무도 못 맞혔어요'}</div>`;
     if (r.kind === 't10' || r.kind === 'chicken') return `<div class="list">${asList(r.rows).slice(0,12).map(x => `<div class="row"><span class="num">${x.rank||'-'}</span>
       <span style="flex:1;font-weight:700">${esc(x.name)}</span><span class="sub">${r.kind==='t10' ? (x.ms!=null ? fmtSec2(x.ms)+'초' : '-') : (x.v ? x.v+'점' : '펑')}</span></div>`).join('')}</div>`;
-    if (r.kind === 'tq') return `<div style="font-size:5vh;font-weight:900">${esc(GAME_TITLES[r.game] || '')} 결과</div><div id="tqB" style="width:100%;max-width:90vh;font-size:3vh"><div class="card">${tqRankHtml(asList(r.rows), cfg)}</div></div>`;
+    if (r.kind === 'tq') return `<div style="font-size:5vh;font-weight:900">${esc(GAME_TITLES[r.game] || '')} 결과</div><div id="tqB" style="width:100%;max-width:90vh;font-size:3vh"><div class="card">${tqRankHtml(asList(r.rows), cfg, r.game === 'invest' ? fmtWon : null)}</div></div>`;
     if (r.kind === 'minor') return `<div style="font-size:5vh;font-weight:900">최후의 생존자 ${asList(r.survivors).length}명</div><div style="font-size:4vh;line-height:1.6">${asList(r.survivorNames).map(esc).join(' · ')}</div>`;
     return '';
   }
@@ -1034,7 +1093,7 @@ function build(){
     <div style="flex:1;min-width:0"><div style="font-size:3vh;font-weight:900;color:${teamColor(ST.team)}">${esc(teamName(cfg,ST.team))} 그리는 중</div>
       <div id="bDWho" style="font-size:3.4vh;font-weight:700;margin:1vh 0"></div><div class="huge" id="bDTime" style="font-size:9vh;text-align:left"></div><div id="bDFeed" style="margin-top:2vh"></div></div></div>`;
   if (g === 't10') return `<div class="huge" id="bT10">0.00</div><div class="sub" style="text-align:center">3초 뒤에 숫자가 사라져요 · 딱 10초에!</div><div class="list" id="bList"></div>`;
-  if (TQ_GAMES.includes(g)) return `<div id="tqB" style="width:100%;max-width:110vh;display:flex;flex-direction:column;gap:2vh;font-size:2.6vh"></div>`;
+  if (TQ_GAMES.includes(g) || g === 'invest') return `<div id="tqB" style="width:100%;max-width:110vh;display:flex;flex-direction:column;gap:2vh;font-size:2.6vh"></div>`;
   if (g === 'minor') return `<div id="bMinor"></div>`;
   if (g === 'chicken') return `<div class="huge" id="bPot" style="font-size:26vh;color:var(--gold)">0</div><div class="list" id="bList"></div>`;
   return '';
@@ -1120,6 +1179,16 @@ function tick2(){
         : `<div style="font-size:6vh;font-weight:900;text-align:center">${esc(q.text)}</div>`;
       h = `<div class="muted" style="text-align:center">${q.n}번째 문제 · ${g === 'telep' ? '상의 금지! 팀원과 같은 답 쓰기' : g === 'numq' ? '팀끼리 상의해서 숫자 하나' : '이것은 무엇일까요? 답은 팀당 한 번'}</div><div class="card">${body}</div><div class="huge" style="font-size:14vh;color:var(--gold);text-align:center">${left}</div>`;
     }
+    if ($('tqB').dataset.h !== h){ $('tqB').dataset.h = h; $('tqB').innerHTML = h; }
+  }
+  if (ST.game === 'invest' && ST.phase === 'live' && $('tqB')){
+    const v = ST.inv; let h;
+    if (!v) h = `<div style="font-size:6vh;font-weight:900;text-align:center">곧 시작</div>`;
+    else { const rd = INVEST_ROUNDS[v.r];
+      if (v.step === 'reveal') h = `<div style="font-size:5vh;font-weight:900;text-align:center">10년 뒤… ${esc(rd.to)}</div>` + investRevealHtml(rd, v.res, cfg, 0);
+      else h = `<div class="muted" style="text-align:center">${v.r + 1} / ${INVEST_ROUNDS.length} 라운드 · 팀끼리 상의해서 돈을 나눠 넣으세요</div><div class="card"><div style="font-size:7vh;font-weight:900">${esc(rd.from)}</div>${rd.news.map(n => `<div style="font-size:3.4vh;padding:.6vh 0">· ${esc(n)}</div>`).join('')}</div>
+        <div class="card">${rd.assets.map(x => `<span style="display:inline-block;margin:.6vh 1.2vh .6vh 0;padding:.8vh 1.6vh;border-radius:99px;background:var(--line);font-weight:700">${esc(x.n)}</span>`).join('')}</div>
+        <div class="huge" style="font-size:12vh;color:var(--gold);text-align:center">${Math.max(0, Math.ceil((v.closeAt - t) / 1000))}</div>`; }
     if ($('tqB').dataset.h !== h){ $('tqB').dataset.h = h; $('tqB').innerHTML = h; }
   }
   if (ST.game === 'minor' && $('bMinor')){
