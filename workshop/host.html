@@ -1242,6 +1242,51 @@ function keyNow(){
   return ['run', g, ST.phase, ST.round, JSON.stringify(ST.result||null), JSON.stringify([players, cfg]), JSON.stringify(pts), mugGoal, mugManual, !!ST.manual,
     enMode, pianoLen, drawTeam, drawWord, drawSecs, bombSecs, minorIdx, JSON.stringify(tqIdx), JSON.stringify(ST.tally||0), ST.inv ? ST.inv.r + ':' + ST.inv.step + JSON.stringify(ST.inv.cash||0) : '-', ST.q ? ST.q.n + ':' + !!ST.q.closed : '-', ST.ck ? ST.ck.n + ':' + !!ST.ck.done : '-', asList(ST.alive).length].join('|');
 }
+// ── 진행 메모: 게임마다 사회자가 할 말과 순서 (시작 전에는 펼쳐져 있고, 진행 중에는 접혀 있음)
+const HOST_GUIDE = {
+  room: {time: '5분', say: '입장하면 구슬이 떠 있어요. 맨 위 빨간 버튼을 누르면 구슬이 떨어지고, 들어간 칸이 오늘 방입니다.',
+    steps: ['각자 폰에서 쏴요. 사회자는 누를 게 없어요', '총무 구슬은 위 목록에서 골라 여기서 쏴요. 안 쏘는 사람 구슬도 대신 쏠 수 있어요', '다 들어가면 결과가 뜨고 메뉴로 돌아와요. 호실은 메뉴 → 랜덤 숙소 배정에서 적어요'],
+    note: '「다시 뽑기」는 전원이 처음부터 다시 쏴야 해요.'},
+  bal: {time: '3분', say: '정답 없습니다. 둘 중에 끌리는 쪽으로 빠르게 22번 고르세요. 답이 비슷한 사람끼리 한 팀이 됩니다.',
+    steps: ['「밸런스 게임 시작」 → 완료 인원을 보다가 「팀 발표」', '팀마다 일치율과 다 같이 고른 것을 읽어 주세요 (큰 화면에도 나와요)', '팀끼리 모여 앉게 하고, 팀 이름은 「팀·인원」 탭에서 바꿀 수 있어요'],
+    note: '덜 고른 사람은 고른 만큼만 비교해요. 발표 뒤에도 「팀·인원」 탭에서 한 명씩 옮길 수 있어요.'},
+  tug: {time: '판당 1분', say: '10초 동안 버튼을 최대한 빨리 누르세요. 팀 평균이라 한 명도 쉬면 안 됩니다.',
+    steps: ['대진을 누르면 3초 뒤 바로 시작해요', '5팀이라 한 팀이 남아요. 대진 순서는 자유예요 (예: 1대2, 3대4, 이긴 팀과 5팀)', '판이 끝나면 결과 화면에서 「점수 반영」'],
+    note: '쉬는 팀은 폰에 구경 화면이 떠요.'},
+  telep: {time: '5분 · 3~5문제', say: '상의 금지! 팀원 셋이 같은 답을 쓰면 점수입니다. 눈빛도 안 됩니다.',
+    steps: ['질문을 고르고 「문제 열기」 → 다 냈으면 「지금 마감」', '팀별로 뭐라고 썼는지 읽어 주면 제일 웃겨요', '3~5문제 하고 「끝내기」 → 「점수 반영」'],
+    note: '폰으로 낸 답만 인정돼요. 띄어쓰기는 무시하지만 "짜장면"과 "자장면"은 다른 답이에요. 살려 주려면 「점수」 탭에서 더해요.'},
+  clue: {time: '7분 · 3~5문제', say: '단서가 8초마다 하나씩 열립니다. 빨리 맞힐수록 큰 점수지만 답은 팀당 딱 한 번입니다.',
+    steps: ['문제를 고르고 「문제 열기」. 단서는 자동으로 열려요', '첫 단서에 맞히면 5점, 마지막 단서면 1점. 틀리면 그 문제는 끝', '3~5문제 하고 「끝내기」 → 「점수 반영」'],
+    note: '팀원 누구든 한 명이 내면 팀 답이 돼요. "상의하고 한 명만 누르세요"라고 말해 주세요.'},
+  mugung: {time: '3분', say: '초록불일 때만 연타! 빨간불에 누르면 바로 탈락입니다.',
+    steps: ['시작하면 「초록불」 「빨간불!」 큰 버튼이 떠요. 사회자가 직접 눌러요', '"무궁화 꽃이 피었습니다~"를 외치고 끝에 「빨간불!」. 길이를 바꿔 가며 속이면 재밌어요', '골인 순서대로 1·2·3등 → 「점수 반영」'],
+    note: '혼자 진행이 버거우면 시작 전에 「자동」으로 바꾸면 신호가 알아서 바뀌어요.'},
+  numq: {time: '7분 · 3~5문제', say: '팀이 상의해서 숫자 하나만 냅니다. 정답에 가장 가까운 팀이 이깁니다.',
+    steps: ['문제를 고르고 「문제 열기」 → 다 냈으면 「지금 마감」', '정답은 사회자 화면에만 보여요. 팀별 답을 먼저 읽고 정답을 공개하세요', '가까운 순으로 3·2·1점. 3~5문제 하고 「끝내기」 → 「점수 반영」'],
+    note: '앞쪽 12문제가 조합 역사 숫자예요. 정답 뒤에 한마디 뒷얘기를 붙이면 좋아요.'},
+  invest: {time: '15분 · 5라운드', say: '1980년 말로 돌아갑니다. 팀마다 은마아파트 한 채 값 2,200만 원이 있습니다. 어디에 넣으시겠습니까?',
+    steps: ['라운드마다 그해 뉴스를 읽어 주세요. 그게 힌트예요', '2분 동안 팀이 상의해서 나눠 넣어요. 금액(✎)을 눌러 직접 적거나 +/− 버튼으로. 모자라면 「30초 더」', '「지금 마감 · 결과 공개」 → 몇 배가 됐는지 같이 보고 → 「다음 시대로」. 5라운드 뒤 제일 부자인 팀이 1등'],
+    note: '숫자를 따지면: 배수는 그해 12월 31일 종가에서 다음 구간 종가까지(마지막은 2026년 11월 30일), 원화 기준, 세금·배당 제외예요. 아파트는 은마 34평이고 1990년 값만 앞뒤 해 시세로 잡은 추정이에요. 마감하면 되돌릴 수 없으니 마감 전에 "다 넣었죠?" 확인하세요.'},
+  t10: {time: '2분', say: '시계가 4초까지만 보이고 사라집니다. 속으로 세다가 딱 10초에 누르세요.',
+    steps: ['「시작」을 누르면 3초 뒤 다 같이 시작해요', '전원이 누르면 자동으로 끝나고 10.00초에 가까운 순서로 순위가 나와요', '「점수 반영」. 한 판 더 하려면 다시 「시작」'],
+    note: '소리 내서 세는 사람이 있으면 그것도 재미예요.'},
+  chicken: {time: '3분 · 3판', say: '풍선이 커질수록 점수가 오릅니다. 3초에서 12초 사이 언제 터질지 모릅니다. 터지기 전에 「그만 불기!」',
+    steps: ['「시작」 → 풍선이 터지면 한 판 끝. 이번 판에 멈춘 사람과 합계를 읽어 주세요', '「2판 시작」 「3판 시작」은 사회자가 눌러요. 판 사이에 약 올리기 좋아요', '3판 합계로 1·2·3등 → 「점수 반영」'],
+    note: '위험도 막대는 "여기까지 오기 전에 터졌을 확률"이에요. 3초 전에 멈추면 안전하지만 11점 아래예요.'},
+  nunchi: {time: '3분', say: '1부터 차례로, 남이 안 누를 것 같을 때 누르세요. 같이 누르면 둘 다 탈락입니다.',
+    steps: ['시작하면 각자 「지금!」을 눌러요', '0.3초 안에 겹치면 둘 다 탈락, 끝까지 못 누른 한 명도 탈락', '결과 화면에서 「점수 반영」'], note: ''},
+  draw: {time: '10분', say: '한 팀이 이어 그리고 나머지 팀이 맞힙니다.',
+    steps: ['그릴 팀과 제시어를 정하고 시작', '팀원이 돌아가며 이어 그려요', '맞힌 팀과 그린 팀에 점수'], note: '팀 인원이 다르면 그리는 시간이 달라질 수 있어요.'}
+};
+function guideCard(g){
+  const x = HOST_GUIDE[g]; if (!x) return '';
+  const open = (ST.phase !== 'live' && ST.phase !== 'result') || g === 'room';
+  return `<details class="card"${open ? ' open' : ''}><summary style="font-weight:900;cursor:pointer">진행 메모 <span class="muted" style="font-weight:400">· ${x.time}</span></summary>
+    <div style="margin-top:8px;padding:8px 10px;border-left:3px solid var(--accent);background:var(--navy);border-radius:4px"><span class="muted">이렇게 말해요</span><div style="font-weight:700;margin-top:2px">“${esc(x.say)}”</div></div>
+    <ol style="margin:10px 0 0;padding-left:20px;line-height:1.55">${x.steps.map(s => `<li>${esc(s)}</li>`).join('')}</ol>
+    ${x.note ? `<div class="muted" style="margin-top:8px">${esc(x.note)}</div>` : ''}</details>`;
+}
 function build(){
   if (TAB === 'team') return teamTab();
   if (TAB === 'score') return scoreTab();
@@ -1249,7 +1294,7 @@ function build(){
   if (g === 'lobby') return roomSetup ? roomSetupPanel() + `<button class="btn ghost" data-act="lobby">메뉴로</button>` : menuView();
   const nx = FLOW[FLOW.indexOf(g) + 1];
   const next = (ST.phase === 'result' && nx) ? `<button class="btn main" data-act="open" data-g="${nx}">다음: ${GAME_TITLES[nx]}</button>` : '';
-  const back = next + `<button class="btn ghost" data-act="lobby">메뉴로 (참가자는 대기 화면)</button>`;
+  const back = guideCard(g) + next + `<button class="btn ghost" data-act="lobby">메뉴로 (참가자는 대기 화면)</button>`;
   if (g === 'room') return roomPanel() + back;
   if (g === 'tug') return tugPanel() + back;
   if (g === 'nunchi') return nunchiPanel() + back;
@@ -1384,6 +1429,9 @@ function menuView(){
   const unassigned = Object.values(players).filter(p => !Number(p.team)).length;
   const warn = unassigned ? `<div class="card muted" style="color:var(--gold)">팀이 안 정해진 사람이 ${unassigned}명 있어요. 팀전 전에 「팀·인원」 탭에서 배정해 주세요.</div>` : '';
   return `${warn}
+  <details class="card"><summary style="font-weight:900;cursor:pointer">오늘 순서 한눈에</summary>
+    <ol style="margin:8px 0 0;padding-left:20px;line-height:1.6"><li><b>랜덤 숙소 배정</b>: 입장하면 자동으로 떠요 (낮)</li>${FLOW.map(k => `<li><b>${GAME_TITLES[k]}</b>${HOST_GUIDE[k] ? ' <span class="muted">' + HOST_GUIDE[k].time + '</span>' : ''}</li>`).join('')}</ol>
+    <div class="muted" style="margin-top:8px">게임마다 「열기」를 누르면 진행 메모(할 말·순서)가 같이 떠요. 끝나면 「점수 반영」 → 「다음」 버튼으로 이어 가요. 점수를 고칠 일이 생기면 「점수」 탭에서 +1 / −1. 큰 화면은 board.html을 TV에 띄워요.</div></details>
   <div><div class="sec-t">먼저</div>
     ${menuItem('랜덤 숙소 배정', PK.done(ROOMD, now(), 0) ? '결과 보기 · 호실 적기 · 다시 뽑기' : '파친코 · 2인 1실 · 16명 · 참가자 폰에는 입장하면 바로 떠요 (총무 구슬은 여기서)', 'room', true)}</div>
   <div><div class="sec-t">팀 짜기</div>
