@@ -105,20 +105,20 @@ const db = getDatabase(app);
 
 // ===== 공통 (host / index / board 동일) =====
 const ROOT = 'workshop_2026';
-const TEAM_COLORS = {1:'#C8452A',2:'#1A6BB8',3:'#A86A12',4:'#1F8A70'};
-const DEFAULT_TEAM_NAMES = {1:'1팀',2:'2팀',3:'3팀',4:'4팀'};
+const TEAM_COLORS = {1:'#C8452A',2:'#1A6BB8',3:'#A86A12',4:'#1F8A70',5:'#6D4AB8'};
+const DEFAULT_TEAM_NAMES = {1:'1팀',2:'2팀',3:'3팀',4:'4팀',5:'5팀'};
 const NUNCHI_WINDOW = 300;   // ms 안에 같이 누르면 동시
 const MUGUNG_GRACE = 250;    // 빨간불 받은 직후 봐주는 시간(ms)
 const TUG_SECONDS = 10;
 const COUNTDOWN_MS = 3500;
 const GAME_TITLES = {lobby:'대기', room:'랜덤 숙소 배정', tug:'폰 줄다리기', nunchi:'눈치게임', mugung:'무궁화 꽃이 피었습니다',
-  ennea:'에니어그램 팀 짜기', piano:'인간 피아노', draw:'릴레이 캐치마인드', bomb:'폭탄 해체', t10:'10초 맞히기', minor:'소수파 생존', chicken:'치킨 버튼'};
-const PLAY_GAMES = ['ennea','tug','nunchi','mugung','piano','draw','bomb','t10','minor','chicken'];
+  ennea:'에니어그램 팀 짜기', piano:'인간 피아노', draw:'릴레이 캐치마인드', bomb:'폭탄 해체', t10:'10초 맞히기', minor:'소수파 생존', chicken:'치킨 버튼', telep:'텔레파시', numq:'숫자 감 잡기', clue:'단서 추리'};
+const PLAY_GAMES = ['ennea','tug','nunchi','mugung','piano','draw','bomb','t10','minor','chicken','telep','numq','clue'];
 
 function esc(t){ return String(t==null?'':t).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
 function teamName(cfg, t){ return (cfg && cfg.teamNames && cfg.teamNames[t]) || DEFAULT_TEAM_NAMES[t] || '미배정'; }
 function teamColor(t){ return TEAM_COLORS[t] || '#2C4176'; }
-function teamCount(cfg){ const n = cfg && Number(cfg.teamCount); return (n===4) ? 4 : 3; }
+function teamCount(cfg){ const n = cfg && Number(cfg.teamCount); return (n===3 || n===4) ? n : 5; }   // 기본 5팀 (15명이면 3명씩)
 function teamList(cfg){ const n = teamCount(cfg); const a=[]; for(let i=1;i<=n;i++) a.push(i); return a; }
 function playerName(players, pid){ return (players && players[pid] && players[pid].name) || '(나감)'; }
 function teamMembers(players, t){
@@ -880,6 +880,99 @@ const PK = (() => {
     isWoman: n => WOMEN.has(n), toggleSound: () => { soundOn = !soundOn; if (soundOn) ensureAudio(); return soundOn; }, NS};
 })();
 
+
+// ───────── 팀이 머리 맞대는 문제 3종: 텔레파시 · 숫자 감 잡기 · 단서 추리
+const TQ_GAMES = ['telep', 'numq', 'clue'];
+const TQ_SECS = {telep: 20, numq: 40};
+const CLUE_STEP = 8000, CLUE_TAIL = 12000;
+const TELEP_PRESETS = ['회식 메뉴 하면?', '여름 휴가지 하면?', '라면에 넣는 것 하나만?', '겨울 간식 하면?', '빨간색 하면 떠오르는 것?', '우리나라 대표 산은?',
+  '노동조합 하면 떠오르는 단어?', '전기 하면 떠오르는 단어?', '치킨은 무슨 맛?', '워크숍 하면 떠오르는 것?', '한국 대표 음식 하나만?', '월요일 아침 하면 떠오르는 것?'];
+const NUMQ_PRESETS = [
+  {q: '우리 조합이 창립된 해는?', ans: 1946, unit: '년'},
+  {q: '창립 때 모인 인원은 약 몇 명?', ans: 30, unit: '명'},
+  {q: '김주영 위원장이 조직을 이끈 햇수는?', ans: 12, unit: '년'},
+  {q: '올해 3월 위원장 선거 지지율은?', ans: 78.02, unit: '%'},
+  {q: '1961년 재결성 첫해 조합원 수는?', ans: 7997, unit: '명'},
+  {q: '1961년 재결성 때 조합비는 1인당 몇 환?', ans: 500, unit: '환'},
+  {q: '2000년 첫 직선 위원장 선거 지지율은?', ans: 83, unit: '%'},
+  {q: '2001년 발전 분할로 갈라진 동료는 약 몇 명?', ans: 14000, unit: '명'},
+  {q: '재정자립기금 적립부터 웨이브제주 개관까지 몇 년?', ans: 48, unit: '년'},
+  {q: '해방 직후 경전종업원조합이 받아낸 생활보장급은 몇 만 원?', ans: 450, unit: '만 원'},
+  {q: '청평 호명호반 순직사원 위령탑의 높이는?', ans: 21, unit: 'm'},
+  {q: '2026년 3월 말 기준 지회는 몇 개?', ans: 290, unit: '개'},
+  {q: '덕유산 향적봉의 높이는?', ans: 1614, unit: 'm'},
+  {q: '피아노 건반은 모두 몇 개?', ans: 88, unit: '개'},
+  {q: '1년은 몇 시간? (365일 기준)', ans: 8760, unit: '시간'},
+  {q: '바둑판에 돌을 놓을 수 있는 자리는 몇 곳?', ans: 361, unit: '곳'}];
+const CLUE_PRESETS = [
+  {ans: '계량기', alt: ['전력량계', '전기계량기', '전기미터', '미터기'], clues: ['집집마다 하나씩 있다', '숫자가 계속 올라간다', '한 달에 한 번 확인한다', '예전에는 사람이 직접 보러 다녔다', '전기를 얼마나 썼는지 재는 기계']},
+  {ans: '덕유산', alt: ['덕유'], clues: ['두 개의 도에 걸쳐 있다', '국립공원이다', '겨울 눈꽃으로 유명하다', '곤돌라를 타고 올라간다', '무주에 있는 산']},
+  {ans: '노래방', alt: [], clues: ['시간 단위로 돈을 낸다', '서비스로 시간을 더 주기도 한다', '점수가 나온다', '탬버린이 있다', '마이크 잡고 노래하는 곳']},
+  {ans: '번개', alt: ['벼락', '낙뢰'], clues: ['하늘에서 생긴다', '소리보다 먼저 온다', '높은 곳을 좋아한다', '전기 현상이다', '천둥과 함께 번쩍']},
+  {ans: '김치', alt: ['배추김치'], clues: ['시간이 지나면 맛이 변한다', '지역마다 만드는 법이 다르다', '겨울 직전에 한꺼번에 만든다', '전용 냉장고가 있다', '배추와 고춧가루']},
+  {ans: '변압기', alt: ['주상변압기', '트랜스'], clues: ['높은 곳에 달려 있다', '통처럼 생겼다', '여름에 고생을 많이 한다', '전봇대 위에 있다', '전압을 바꿔 주는 장치']},
+  {ans: '삼겹살', alt: ['삼겹'], clues: ['회식 단골이다', '옷에 냄새가 밴다', '쌈을 싸 먹는다', '소주와 잘 어울린다', '불판에 굽는 돼지고기']},
+  {ans: '세종대왕', alt: ['세종'], clues: ['조선 시대 사람이다', '광화문에 앉아 있다', '집현전을 아꼈다', '만 원짜리에 있다', '한글을 만든 왕']},
+  {ans: '지하철', alt: ['전철'], clues: ['전기로 움직인다', '시간표대로 다닌다', '노선마다 색이 다르다', '출퇴근 시간엔 꽉 찬다', '땅 밑으로 다니는 열차']},
+  {ans: '월급', alt: ['월급날', '급여'], clues: ['한 달에 한 번 온다', '숫자로 되어 있다', '들어오자마자 나간다', '통장을 스쳐 지나간다', '일하고 받는 돈']}];
+
+function tqNorm(s){ return String(s == null ? '' : s).toLowerCase().replace(/[\s·.,!?~\-_'"()]/g, ''); }
+// 텔레파시: 팀 안에서 같은 답을 쓴 최대 인원 / 팀 인원 × 100 (2명 이상 일치해야 점수)
+function judgeTelep(teams, answers){
+  const out = {};
+  Object.keys(teams).forEach(t => {
+    const m = teams[t], g = {};
+    m.forEach(pid => { const a = String((answers || {})[pid] || '').trim(), k = tqNorm(a); if (!k) return; (g[k] = g[k] || {a, n: 0}).n++; });
+    const groups = Object.values(g).sort((x, y) => y.n - x.n), best = groups.length ? groups[0].n : 0;
+    out[t] = {groups, best, size: m.length, pts: best >= 2 && m.length ? Math.round(best / m.length * 100) : 0};
+  });
+  return out;
+}
+// 숫자 감 잡기: 정답에 가까운 순서로 3·2·1점 (같은 차이는 같은 점수)
+function judgeNumq(teamIds, subs, ans){
+  const out = {}, rows = [];
+  teamIds.forEach(t => { const s = (subs || {})['t' + t], v = s ? Number(s.v) : NaN; out[t] = {v: isNaN(v) ? null : v, by: s ? s.by : '', diff: isNaN(v) ? null : Math.abs(v - ans), pts: 0}; if (!isNaN(v)) rows.push(t); });
+  rows.sort((a, b) => out[a].diff - out[b].diff);
+  let rank = 0, prev = null;
+  rows.forEach((t, i) => { if (prev === null || out[t].diff !== prev){ rank = i + 1; prev = out[t].diff; } out[t].rank = rank; out[t].pts = rank <= 3 ? 4 - rank : 0; });
+  return out;
+}
+function clueShown(q, tnow){ const n = asList(q.clues).length; return Math.max(1, Math.min(n, Math.floor((tnow - q.openAt) / CLUE_STEP) + 1)); }
+// 단서 추리: 빨리 맞힐수록 큰 점수 (첫 단서 5점 … 마지막 단서 1점), 틀리면 0점
+function judgeClue(teamIds, subs, q){
+  const out = {}, n = asList(q.clues).length, oks = [q.ans].concat(asList(q.alt)).map(tqNorm);
+  teamIds.forEach(t => {
+    const s = (subs || {})['t' + t];
+    if (!s){ out[t] = {a: '', ok: false, k: 0, pts: 0}; return; }
+    const k = clueShown(q, Number(s.at) || q.openAt), ok = oks.includes(tqNorm(s.a));
+    out[t] = {a: String(s.a), by: s.by || '', ok, k, pts: ok ? n - k + 1 : 0};
+  });
+  return out;
+}
+function tqRank(tally, teamIds){
+  const rows = teamIds.map(t => ({team: t, total: Number((tally || {})[t]) || 0})).sort((a, b) => b.total - a.total);
+  let rank = 0, prev = null;
+  rows.forEach((r, i) => { if (prev === null || r.total !== prev){ rank = i + 1; prev = r.total; } r.rank = rank; });
+  return rows;
+}
+function tqQuestionText(g, q){ return g === 'clue' ? '이것은 무엇일까요?' : String(q.text || ''); }
+// 마감 뒤 공개 화면 (참가자 · 사회자 · 큰 화면 공용)
+function tqRevealHtml(g, q, cfg, myT){
+  const res = (q.res || {}).teams || {}, ids = Object.keys(res).map(Number).sort((a, b) => (res[b].pts || 0) - (res[a].pts || 0) || a - b);
+  const row = (t, mid, sub) => `<div class="row" style="align-items:flex-start${Number(myT) === t ? ';box-shadow:inset 4px 0 0 var(--accent);padding-left:10px' : ''}"><span class="dot" style="background:${teamColor(t)};margin-top:6px"></span>
+    <div style="flex:1"><div style="font-weight:700">${esc(teamName(cfg, t))} <span class="muted">${mid}</span></div>${sub ? `<div class="muted" style="margin-top:2px">${sub}</div>` : ''}</div>
+    <span style="font-weight:900;color:var(--gold)">+${res[t].pts || 0}</span></div>`;
+  if (g === 'telep') return `<div class="card center"><div class="muted">질문</div><div style="font-size:22px;font-weight:900">${esc(q.text)}</div></div>
+    <div class="card">${ids.map(t => row(t, '일치 ' + res[t].best + '/' + res[t].size, asList(res[t].groups).map(x => esc(x.a) + (x.n > 1 ? ' ×' + x.n : '')).join(' · ') || '답 없음')).join('')}</div>`;
+  if (g === 'numq') return `<div class="card center"><div class="muted">${esc(q.text)}</div><div style="font-size:38px;font-weight:900">${Number(q.ans).toLocaleString()}<span style="font-size:18px"> ${esc(q.unit || '')}</span></div></div>
+    <div class="card">${ids.map(t => row(t, res[t].v == null ? '답 없음' : Number(res[t].v).toLocaleString() + ' ' + esc(q.unit || ''), res[t].v == null ? '' : '차이 ' + Number(res[t].diff).toLocaleString())).join('')}</div>`;
+  return `<div class="card center"><div class="muted">정답</div><div style="font-size:38px;font-weight:900">${esc(q.ans)}</div></div>
+    <div class="card">${ids.map(t => row(t, res[t].a ? esc(res[t].a) + (res[t].ok ? ' ⭕' : ' ❌') : '답 없음', res[t].a ? res[t].k + '번째 단서에서 제출' : '')).join('')}</div>`;
+}
+function tqRankHtml(rows, cfg){
+  return rows.map(r => `<div class="row"><span class="num">${r.rank}</span><span class="dot" style="background:${teamColor(r.team)}"></span><span style="flex:1;font-weight:700">${esc(teamName(cfg, r.team))}</span><span class="muted">${r.total}점</span></div>`).join('');
+}
+
 // 비밀번호는 해시로만 들어 있어요 (바꾸려면 새 비밀번호의 SHA-256 값으로 교체)
 const HOST_HASH = 'e21651bcd4fce649dd14355c92bedfee270ff7e64154f6b142b173f25c32cd36';
 
@@ -903,7 +996,7 @@ function presTick(){
   if (el.textContent !== txt){ el.textContent = txt; el.style.display = ''; el.style.background = off.length ? '#FBEBEB' : '#E5F4E4'; el.style.color = off.length ? '#B8341B' : '#1F6B3A'; }
 }
 let RAW = {game:'lobby'}, menuForce = false, roomSetup = false, advBusy = false, pkPending = null;
-const FLOW = ['ennea','tug','nunchi','piano','mugung','draw','bomb','chicken','t10','minor'];
+const FLOW = ['ennea','tug','telep','clue','mugung','numq','t10','chicken'];
 function effState(){
   if ((RAW.game || 'lobby') === 'lobby' && !menuForce && !PK.done(ROOMD, now(), 15000)) return {game:'room', phase:'live', round:'auto'};
   return RAW;
@@ -982,10 +1075,10 @@ function keyNow(){
   if (TAB === 'team') return 'team|' + JSON.stringify([players, cfg]);
   if (TAB === 'score') return 'score|' + JSON.stringify([players, cfg, scores]);
   const g = ST.game || 'lobby';
-  if (g === 'lobby') return (roomSetup ? 'roomsetup|' + JSON.stringify(ROOMD.rooms || 0) : 'menu|') + JSON.stringify(cfg.teamCount||3) + (ROOMD.rooms ? 'r' : '') + PK.done(ROOMD, now(), 0);
+  if (g === 'lobby') return (roomSetup ? 'roomsetup|' + JSON.stringify(ROOMD.rooms || 0) : 'menu|') + JSON.stringify(cfg.teamCount||5) + (ROOMD.rooms ? 'r' : '') + PK.done(ROOMD, now(), 0);
   if (g === 'room') return ['room', roomDone() ? 'done' : 'play'].join('|');
   return ['run', g, ST.phase, ST.round, JSON.stringify(ST.result||null), JSON.stringify([players, cfg]), JSON.stringify(pts), mugGoal, !!ST.manual,
-    enMode, pianoLen, drawTeam, drawWord, drawSecs, bombSecs, minorIdx, ST.q ? ST.q.n + ':' + !!ST.q.closed : '-', asList(ST.alive).length].join('|');
+    enMode, pianoLen, drawTeam, drawWord, drawSecs, bombSecs, minorIdx, JSON.stringify(tqIdx), JSON.stringify(ST.tally||0), ST.q ? ST.q.n + ':' + !!ST.q.closed : '-', asList(ST.alive).length].join('|');
 }
 function build(){
   if (TAB === 'team') return teamTab();
@@ -1004,6 +1097,7 @@ function build(){
   if (g === 'draw') return drawPanel() + back;
   if (g === 'bomb') return bombPanel() + back;
   if (g === 't10') return t10Panel() + back;
+  if (TQ_GAMES.includes(g)) return tqPanel(g) + back;
   if (g === 'minor') return minorPanel() + back;
   if (g === 'chicken') return chickenPanel() + back;
   return menuView();
@@ -1092,6 +1186,11 @@ async function act(a, d){
     case 'bombEnd': finalizeBomb(); break;
     case 't10Start': startT10(); break;
     case 't10End': finalizeT10(); break;
+    case 'tqStart': setState({game: ST.game, phase:'live', round: newRound(), q: null, tally: {}}); break;
+    case 'tqNext': tqIdx[ST.game]++; render(); break;
+    case 'tqOpen': openTq(); break;
+    case 'tqClose': closeTq(); break;
+    case 'tqEnd': finalizeTq(); break;
     case 'minorStart': startMinor(); break;
     case 'minorNext': minorIdx++; render(); break;
     case 'minorOpen': openMinor(); break;
@@ -1116,18 +1215,23 @@ function menuView(){
     ${menuItem('랜덤 숙소 배정', PK.done(ROOMD, now(), 0) ? '결과 보기 · 호실 적기 · 다시 뽑기' : '파친코 · 2인 1실 · 16명 (입장하면 자동으로 열려요)', 'room', true)}</div>
   <div><div class="sec-t">팀 짜기</div>
     ${menuItem('에니어그램 팀 짜기', '성향 테스트 → 유형 섞어서 팀 (랜덤 배정은 「팀·인원」 탭)', 'ennea', true)}</div>
-  <div><div class="sec-t">팀전</div>
-    ${menuItem('폰 줄다리기', '10초 연타 · 팀 평균으로 비교', 'tug', true)}
-    ${menuItem('폭탄 해체', '1명은 폭탄, 나머지는 매뉴얼', 'bomb', true)}
-    ${menuItem('릴레이 캐치마인드', '이어 그리기 · 다른 팀이 맞히기', 'draw', true)}
-    ${menuItem('인간 피아노', '색 버튼 하나씩 · 순서대로', 'piano', true)}</div>
+  <div><div class="sec-t">팀전 · 머리 맞대기</div>
+    ${menuItem('텔레파시', '상의 없이 같은 답 쓰기 · 몸풀기', 'telep', true)}
+    ${menuItem('단서 추리', '단서가 하나씩 · 빨리 맞힐수록 큰 점수', 'clue', true)}
+    ${menuItem('숫자 감 잡기', '조합 역사 숫자 · 가장 가까운 팀', 'numq', true)}</div>
+  <div><div class="sec-t">팀전 · 몸으로</div>
+    ${menuItem('폰 줄다리기', '10초 연타 · 팀 평균으로 비교', 'tug', true)}</div>
   <div><div class="sec-t">개인전</div>
-    ${menuItem('눈치게임', '1부터 차례로 · 겹치면 둘 다 탈락', 'nunchi', true)}
-    ${menuItem('무궁화 꽃이 피었습니다', '초록엔 연타, 빨강엔 멈춤', 'mugung', true)}</div>
-  <div><div class="sec-t">여유분</div>
+    ${menuItem('무궁화 꽃이 피었습니다', '초록엔 연타, 빨강엔 멈춤', 'mugung', true)}
     ${menuItem('10초 맞히기', '감으로 10.00초에 멈추기', 't10', true)}
-    ${menuItem('소수파 생존', '적게 고른 쪽만 생존', 'minor', true)}
     ${menuItem('치킨 버튼', '버틸수록 점수 · 터지면 0점', 'chicken', true)}</div>
+  <div><div class="sec-t">여유분</div>
+    ${menuItem('눈치게임', '1부터 차례로 · 겹치면 둘 다 탈락', 'nunchi', true)}
+    ${menuItem('릴레이 캐치마인드', '이어 그리기 · 다른 팀이 맞히기', 'draw', true)}</div>
+  <details><summary class="muted" style="padding:8px 4px;cursor:pointer">뺀 게임 보기 (폭탄 해체 · 인간 피아노 · 소수파 생존)</summary>
+    ${menuItem('폭탄 해체', '1명은 폭탄, 나머지는 매뉴얼', 'bomb', true)}
+    ${menuItem('인간 피아노', '색 버튼 하나씩 · 순서대로', 'piano', true)}
+    ${menuItem('소수파 생존', '적게 고른 쪽만 생존', 'minor', true)}</details>
   <div class="muted">참가자 ${n}명 접속 중</div>`;
 }
 
@@ -1367,6 +1471,9 @@ async function applyResult(){
       if (t) add('scores/team/' + t, n);
     });
     text = GAME_TITLES[r.kind] + ' 1~3등';
+  } else if (r.kind === 'tq'){
+    asList(r.rows).forEach(x => { if (x.total > 0 && x.rank <= 3) add('scores/team/' + x.team, TEAM_RANK_POINTS[x.rank - 1]); });
+    text = GAME_TITLES[r.game] + ' 팀 순위';
   } else if (r.kind === 'minor'){
     asList(r.survivors).forEach(pid => {
       add('scores/player/' + pid, pts.minor);
@@ -1395,9 +1502,10 @@ function teamTab(){
   };
   const groups = teams.map(t => `<div class="card"><div class="gl"><span style="color:${teamColor(t)}">${esc(teamName(cfg,t))}</span><span class="muted">${teamMembers(players,t).length}명</span></div>
     ${teamMembers(players,t).map(playerRow).join('') || '<div class="muted">아직 없음</div>'}</div>`).join('');
-  return `<div class="card"><div class="sec-t">팀 수</div><div class="grid2">
+  return `<div class="card"><div class="sec-t">팀 수</div><div class="grid3">
       <button class="btn ${n===3?'':'ghost'}" data-act="teamCount" data-v="3">3팀</button>
-      <button class="btn ${n===4?'':'ghost'}" data-act="teamCount" data-v="4">4팀</button></div>
+      <button class="btn ${n===4?'':'ghost'}" data-act="teamCount" data-v="4">4팀</button>
+      <button class="btn ${n===5?'':'ghost'}" data-act="teamCount" data-v="5">5팀</button></div>
       <div class="muted" style="margin-top:8px">${count} · 미배정 ${un.length}명</div></div>
     <div class="card"><div class="sec-t">팀 이름</div><div style="display:flex;flex-direction:column;gap:8px">
       ${teams.map(t => `<div style="display:flex;align-items:center;gap:10px"><span class="dot" style="background:${teamColor(t)}"></span>
@@ -1409,7 +1517,7 @@ function teamTab(){
 }
 function setTeamCount(n){
   const u = {'config/teamCount': n};
-  if (n === 3) Object.keys(players).forEach(pid => { if (Number(players[pid].team) === 4) u['players/' + pid + '/team'] = 0; });
+  Object.keys(players).forEach(pid => { if (Number(players[pid].team) > n) u['players/' + pid + '/team'] = 0; });
   update(ref(db, ROOT), u);
 }
 function shuffleTeams(){
@@ -1478,8 +1586,8 @@ let enMode = 'mix';
 function enneaSetup(){
   const n = teamCount(cfg), np = Object.keys(players).length;
   if (n !== 3 && enMode === 'group') enMode = 'mix';
-  return `<div class="card"><div class="sec-t">팀 수</div><div class="grid2">
-      <button class="btn ${n===3?'':'ghost'}" data-act="teamCount" data-v="3">3팀</button><button class="btn ${n===4?'':'ghost'}" data-act="teamCount" data-v="4">4팀</button></div></div>
+  return `<div class="card"><div class="sec-t">팀 수</div><div class="grid3">
+      <button class="btn ${n===3?'':'ghost'}" data-act="teamCount" data-v="3">3팀</button><button class="btn ${n===4?'':'ghost'}" data-act="teamCount" data-v="4">4팀</button><button class="btn ${n===5?'':'ghost'}" data-act="teamCount" data-v="5">5팀</button></div></div>
     <div class="card"><div class="sec-t">나누는 방식</div><div class="grid2">
       <button class="btn ${enMode==='mix'?'':'ghost'}" data-act="enMode" data-v="mix">섞기</button>
       <button class="btn ${enMode==='group'?'':'ghost'}" data-act="enMode" data-v="group" ${n===3?'':'disabled'}>모으기</button></div>
@@ -1757,6 +1865,103 @@ function tickT10Host(){
 }
 
 // ── 소수파 생존
+// ── 팀 문제 3종 (텔레파시 · 숫자 감 잡기 · 단서 추리)
+const tqIdx = {telep: 0, numq: 0, clue: 0};
+const TQ_DESC = {telep: '질문 하나에 각자 답을 써요. 상의 금지. 같은 답을 쓴 팀원 비율이 점수예요.', numq: '팀이 상의해서 숫자 하나를 내요. 정답에 가까운 순서로 3·2·1점.', clue: '단서가 8초마다 하나씩 열려요. 답은 팀당 한 번, 빨리 맞힐수록 큰 점수 (5→1점).'};
+function tqBuilder(g){
+  const i = tqIdx[g];
+  let f;
+  if (g === 'telep') f = `<input class="field" data-custom="tqText" maxlength="30" value="${esc(TELEP_PRESETS[i % TELEP_PRESETS.length])}" aria-label="질문">`;
+  else if (g === 'numq'){ const p = NUMQ_PRESETS[i % NUMQ_PRESETS.length];
+    f = `<input class="field" data-custom="tqText" maxlength="40" value="${esc(p.q)}" aria-label="문제">
+      <div class="grid2" style="margin-top:8px"><input class="field" data-custom="tqAns" inputmode="decimal" value="${p.ans}" aria-label="정답 숫자"><input class="field" data-custom="tqUnit" maxlength="6" value="${esc(p.unit)}" placeholder="단위" aria-label="단위"></div>
+      <div class="muted" style="margin-top:6px">위 칸이 정답 · 참가자에게는 마감 뒤에 보여요</div>`; }
+  else { const p = CLUE_PRESETS[i % CLUE_PRESETS.length];
+    f = `<div class="muted" style="margin-bottom:6px">정답</div><input class="field" data-custom="tqAns" maxlength="14" value="${esc(p.ans)}" aria-label="정답">
+      <div class="muted" style="margin:6px 0">단서 (위에서부터 차례로 열려요)</div>
+      ${p.clues.map((c, k) => `<input class="field" data-custom="tqClue${k}" maxlength="30" value="${esc(c)}" aria-label="단서 ${k + 1}" style="margin-bottom:6px">`).join('')}`; }
+  const secs = g === 'clue' ? Math.round((4 * CLUE_STEP + CLUE_TAIL) / 1000) : TQ_SECS[g];
+  return `<div class="card"><div class="gl"><span style="color:var(--gold)">다음 문제</span><button class="sm" data-act="tqNext">다른 문제</button></div>${f}
+    <button class="btn main" data-act="tqOpen" style="margin-top:10px">문제 열기 (${secs}초)</button></div>`;
+}
+function tqTallyCard(){
+  const rows = tqRank(ST.tally || {}, activeTeams());
+  return `<div class="card"><div class="sec-t">지금까지 점수</div>${tqRankHtml(rows, cfg)}</div>`;
+}
+function tqPanel(g){
+  const nt = activeTeams().length;
+  if (ST.phase === 'live'){
+    const q = ST.q;
+    if (q && !q.closed){
+      const qv = g === 'clue' ? `<div class="muted">정답 (사회자만 보여요)</div><div style="font-size:24px;font-weight:900">${esc(q.ans)}</div><div id="htClues" style="margin-top:8px"></div>`
+        : `<div style="font-size:20px;font-weight:900">${esc(q.text)}</div>${g === 'numq' ? `<div class="muted" style="margin-top:4px">정답 ${Number(q.ans).toLocaleString()} ${esc(q.unit || '')} (사회자만 보여요)</div>` : ''}`;
+      return `<div class="card"><div class="gl"><span style="color:var(--gold)">${q.n}번째 문제</span><span class="muted">진행 중</span></div>${qv}
+        <div class="big" id="htTime" style="font-size:44px"></div><div id="htSubs"></div></div>
+        <button class="btn ghost" data-act="tqClose">지금 마감</button>`;
+    }
+    return (q && q.closed ? tqRevealHtml(g, q, cfg, 0) : `<div class="card muted">${TQ_DESC[g]}</div>`) + tqTallyCard() + tqBuilder(g) +
+      `<button class="btn ghost" data-act="tqEnd">끝내기 (순위 확정)</button>`;
+  }
+  if (ST.phase === 'result'){
+    const r = ST.result || {}, rows = asList(r.rows);
+    return `<div class="card"><div class="sec-t">${GAME_TITLES[g]} 최종</div>${tqRankHtml(rows, cfg)}</div>
+      ${rows.some(x => x.total > 0) ? applyBtn('점수 반영: 1·2·3위 팀 +3 / +2 / +1') : ''}
+      <button class="btn ghost" data-act="tqStart" ${nt >= 2 ? '' : 'disabled'}>새로 시작</button>`;
+  }
+  return `<div class="card"><div style="font-size:20px;font-weight:900">${GAME_TITLES[g]}</div><div class="muted" style="margin-top:4px">${TQ_DESC[g]} 문제를 3~5개 하고 끝내면 순위가 나와요.</div></div>
+    <button class="btn main" data-act="tqStart" ${nt >= 2 ? '' : 'disabled'}>시작 (${nt}팀)</button>
+    ${nt >= 2 ? '' : '<div class="muted">팀이 2개 이상 있어야 해요. 먼저 팀을 짜 주세요.</div>'}`;
+}
+function tqVal(k, d){ const el = $('main').querySelector('[data-custom=' + k + ']'); const v = el ? el.value.trim() : ''; return v || String(d); }
+function openTq(){
+  const g = ST.game, i = tqIdx[g], n = (ST.q ? ST.q.n : 0) + 1, t0 = now();
+  let q;
+  if (g === 'telep') q = {n, text: tqVal('tqText', TELEP_PRESETS[i % TELEP_PRESETS.length]).slice(0, 30), openAt: t0, closeAt: t0 + TQ_SECS.telep * 1000, closed: false};
+  else if (g === 'numq'){ const p = NUMQ_PRESETS[i % NUMQ_PRESETS.length], a = Number(tqVal('tqAns', p.ans).replace(/,/g, '')), ue = $('main').querySelector('[data-custom=tqUnit]');
+    q = {n, text: tqVal('tqText', p.q).slice(0, 40), ans: isNaN(a) ? p.ans : a, unit: (ue ? ue.value : p.unit).trim().slice(0, 6), openAt: t0, closeAt: t0 + TQ_SECS.numq * 1000, closed: false}; }
+  else { const p = CLUE_PRESETS[i % CLUE_PRESETS.length], ans = tqVal('tqAns', p.ans).slice(0, 14);
+    const clues = p.clues.map((c, k) => tqVal('tqClue' + k, c).slice(0, 30));
+    q = {n, ans, alt: tqNorm(ans) === tqNorm(p.ans) ? p.alt : [], clues, openAt: t0, closeAt: t0 + (clues.length - 1) * CLUE_STEP + CLUE_TAIL, closed: false}; }
+  tqIdx[g]++;
+  update(R('state'), {q});
+}
+function tqTeams(){ const o = {}; activeTeams().forEach(t => o[t] = teamMembers(players, t)); return o; }
+async function closeTq(){
+  const g = ST.game, q = ST.q; if (!q || q.closed || finalizing) return; finalizing = true;
+  try{
+    const subs = (await get(R('play/' + g + '/' + ST.round + '/q' + q.n))).val() || {}, ids = activeTeams();
+    const teams = g === 'telep' ? judgeTelep(tqTeams(), subs) : g === 'numq' ? judgeNumq(ids, subs, Number(q.ans)) : judgeClue(ids, subs, q);
+    const tally = Object.assign({}, ST.tally || {});
+    ids.forEach(t => { tally[t] = (Number(tally[t]) || 0) + (teams[t] ? teams[t].pts : 0); });
+    await update(R('state'), {q: Object.assign({}, q, {closed: true, closeAt: Math.min(q.closeAt, now()), res: {teams}}), tally});
+  }catch(e){ console.warn(e); }
+  finalizing = false;
+}
+async function finalizeTq(){
+  if (finalizing || ST.phase !== 'live') return; finalizing = true;
+  try{ await update(R('state'), {phase:'result', result:{kind:'tq', game: ST.game, rows: tqRank(ST.tally || {}, activeTeams()), applied:false}}); }
+  catch(e){ finalizing = false; console.warn(e); }
+}
+function tickTqHost(){
+  const g = ST.game, q = ST.q; if (!q || q.closed || ST.phase !== 'live') return;
+  const tm = $('htTime'); if (tm) tm.textContent = Math.max(0, Math.ceil((q.closeAt - now()) / 1000));
+  const subs = (play || {})['q' + q.n] || {}, ids = activeTeams();
+  const cl = $('htClues');
+  if (cl){ const k = clueShown(q, now()); const h = asList(q.clues).map((c, i) => `<div class="muted" style="${i < k ? 'color:var(--ivory);font-weight:700' : ''}">${i + 1}. ${esc(c)}</div>`).join(''); if (cl.dataset.h !== h){ cl.dataset.h = h; cl.innerHTML = h; } }
+  const el = $('htSubs');
+  let all = ids.length > 0;
+  if (el){
+    const h = ids.map(t => {
+      let txt;
+      if (g === 'telep'){ const m = teamMembers(players, t), d = m.filter(p => subs[p]).length; txt = d + '/' + m.length + '명 제출'; if (d < m.length) all = false; }
+      else { const s = subs['t' + t]; txt = s ? (g === 'numq' ? Number(s.v).toLocaleString() : esc(s.a)) + ' (' + esc(s.by || '') + ')' : '아직'; if (!s || g === 'numq') all = false; }
+      return `<div class="row"><span class="dot" style="background:${teamColor(t)}"></span><span style="flex:1;font-weight:700">${esc(teamName(cfg, t))}</span><span class="muted">${txt}</span></div>`;
+    }).join('');
+    if (el.dataset.h !== h){ el.dataset.h = h; el.innerHTML = h; }
+  }
+  if (now() > q.closeAt + 800 || (all && el)) closeTq();
+}
+
 let minorIdx = 0;
 pts.minor = 2;
 function minorBuilder(){
@@ -1908,6 +2113,7 @@ function tick(){
   if (ST.game === 'draw') tickDrawHost();
   if (ST.game === 'bomb') tickBombHost();
   if (ST.game === 't10') tickT10Host();
+  if (TQ_GAMES.includes(ST.game)) tickTqHost();
   if (ST.game === 'minor') tickMinorHost();
   if (ST.game === 'chicken') tickChickenHost();
 }
