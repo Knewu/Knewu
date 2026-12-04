@@ -393,6 +393,27 @@ function judgeMinor(alive, votes){
 
 // ── 치킨 버튼: 0.25초마다 1점씩 오름
 const CHICKEN_STEP = 250;
+// 풍선: 크기는 지난 시간만으로 정해져서(터지는 시각과 무관) 언제 터질지 힌트가 안 됨
+function balloonHtml(id, potId, max, unit){
+  return `<div style="height:${max * 1.2}${unit};width:100%;display:flex;align-items:flex-end;justify-content:center">
+    <div id="${id}" style="position:relative;width:${max * .3}${unit};height:${max * .36}${unit};transform-origin:50% 100%">
+      <div data-b="1" style="position:absolute;left:0;right:0;top:0;bottom:11%;border-radius:50% 50% 50% 50%/46% 46% 54% 54%;background:radial-gradient(circle at 32% 28%,#FF9A85,#E2533A 45%,#B8341B);box-shadow:inset -8px -12px 22px rgba(0,0,0,.18)"></div>
+      <div data-b="1" style="position:absolute;left:50%;bottom:6%;width:8%;height:6%;margin-left:-4%;background:#B8341B;clip-path:polygon(50% 0,100% 100%,0 100%)"></div>
+      <div data-b="1" style="position:absolute;left:50%;bottom:0;width:2px;height:7%;margin-left:-1px;background:#6B7280"></div>
+      <div id="${potId}" style="position:absolute;left:0;right:0;top:0;bottom:11%;display:flex;align-items:center;justify-content:center;font-weight:900;color:#fff;font-variant-numeric:tabular-nums;line-height:1;white-space:nowrap">0</div>
+    </div></div>`;
+}
+function balloonTick(id, potId, startAt, explodeAt, t, max, unit, text){
+  const el = document.getElementById(id), pot = document.getElementById(potId); if (!el || !pot) return;
+  const boom = t >= explodeAt, e = Math.max(0, Math.min(t, explodeAt) - startAt), f = Math.pow(Math.min(1, e / 25000), .8), w = max * (.3 + .7 * f);
+  el.style.width = w + unit; el.style.height = (w * 1.2) + unit;
+  el.querySelectorAll('[data-b]').forEach(x => x.style.opacity = boom ? 0 : 1);
+  pot.style.fontSize = (boom ? max * .34 : Math.max(max * .09, w * .34)) + unit;
+  pot.style.color = boom ? '#EF5A5A' : '#fff';
+  const tx = String(text); if (pot.textContent !== tx) pot.textContent = tx;
+  const wob = (boom || t < startAt) ? 0 : (1 + 5 * f) * Math.sin(t / (260 - 150 * f));
+  el.style.transform = 'rotate(' + wob.toFixed(2) + 'deg)';
+}
 function chickenValue(startAt, t){ return Math.max(0, Math.floor((t - startAt) / CHICKEN_STEP)); }
 function rankChicken(alive, data, startAt, explodeAt){
   const rows = alive.map(pid => { const ts = (data||{})[pid]; const ok = typeof ts==='number' && ts < explodeAt; return {pid, v: ok ? chickenValue(startAt, ts) : 0, locked: typeof ts==='number', boom: !ok}; });
@@ -1413,9 +1434,9 @@ const RULES = {
   piano: ['팀원마다 색 버튼이 하나씩 생겨요', '화면 순서대로 자기 색 차례에 누르기', '한 번 틀리면 처음부터 · 먼저 끝낸 팀이 1등'],
   draw: ['그리는 팀은 한 명씩 몇 초씩 이어서 그려요', '다른 팀은 보면서 정답을 입력', '먼저 맞힌 팀 +2, 그린 팀도 +1'],
   bomb: ['팀마다 한 명만 폭탄을 봐요', '나머지는 매뉴얼을 보고 말로 해체 방법을 알려줘요', '전선·버튼·기호 3단계 · 실수 3번이면 펑'],
-  t10: ['시작하면 시계가 돌아가요', '3초 뒤에 숫자가 사라져요', '감으로 딱 10초에 멈추기 · 가장 가까운 사람이 1등'],
+  t10: ['시작하면 시계가 돌아가요', '4초 뒤에 숫자가 사라져요', '감으로 딱 10초에 멈추기 · 가장 가까운 사람이 1등'],
   minor: ['둘 중 하나를 골라요', '적게 고른 쪽만 살아남아요 (동점이면 모두 생존)', '안 고르면 탈락 · 끝까지 살아남기'],
-  chicken: ['점수가 계속 올라가요', '아무 때나 「챙기기」를 누르면 그 점수 확정', '터지기 전에 못 챙기면 0점']
+  chicken: ['풍선이 점점 커지면서 점수가 올라가요', '아무 때나 「챙기기」를 누르면 그 점수 확정', '터지기 전에 못 챙기면 0점']
 };
 function introView(){
   const g = ST.game, t = myTeam();
@@ -1913,7 +1934,7 @@ function tickBomb(){
 // ── 10초 맞히기
 function t10View(){
   if (!inAlive()) return `<div class="grow"><div style="font-size:24px;font-weight:900">관전 중</div><div class="muted center">시작 뒤에 들어와서 이번 판은 구경해요</div></div>`;
-  return `<div class="grow"><div class="muted" id="tHint">숫자는 3초 뒤에 사라져요</div><div class="big" id="tNum" style="font-size:88px">0.00</div>
+  return `<div class="grow"><div class="muted" id="tHint">숫자는 4초 뒤에 사라져요</div><div class="big" id="tNum" style="font-size:88px">0.00</div>
     <div id="tMine" style="font-size:20px;font-weight:900;min-height:28px"></div></div>
     <button class="btn huge" id="tBtn">멈춰!</button><div class="muted center">감으로 딱 10.00초에 누르세요 · 가장 가까운 사람이 1등</div>`;
 }
@@ -1930,7 +1951,7 @@ function tickT10(){
   const mine = typeof play[PID] === 'number' ? play[PID] : (L.pressed ? L.t10 : null);
   if (mine != null){ n.textContent = fmtSec2(mine); $('tMine').textContent = '오차 ' + fmtSec2(Math.abs(mine - 10000)) + '초'; $('tHint').textContent = '내 기록'; }
   else if (t < ST.startAt) n.textContent = '0.00';
-  else n.textContent = el < 3000 ? fmtSec2(el) : '?.??';
+  else n.textContent = el < 4000 ? fmtSec2(el) : '?.??';
   const b = $('tBtn'); if (b) b.disabled = mine != null || t < ST.startAt;
 }
 
@@ -2087,8 +2108,8 @@ function tickMinor(){
 // ── 치킨 버튼
 function chickenView(){
   if (!inAlive()) return `<div class="grow"><div style="font-size:24px;font-weight:900">관전 중</div></div><div class="big gold" id="cPot">0</div><div class="card" id="cList"></div>`;
-  return `<div class="center muted">점수가 계속 올라가요. 언제 터질지는 아무도 몰라요</div>
-    <div class="grow"><div class="big gold" id="cPot" style="font-size:110px">0</div><div id="cMine" style="font-size:20px;font-weight:900;min-height:28px"></div></div>
+  return `<div class="center muted">풍선이 커질수록 점수가 올라가요. 언제 터질지는 아무도 몰라요</div>
+    <div class="grow">${balloonHtml('cBal', 'cPot', 250, 'px')}<div id="cMine" style="font-size:20px;font-weight:900;min-height:28px"></div></div>
     <button class="btn huge" id="cBtn">지금 챙기기!</button><div class="card" id="cList"></div>`;
 }
 function onChickenPress(e){
@@ -2101,8 +2122,9 @@ function onChickenPress(e){
 function tickChicken(){
   const pot = $('cPot'); if (!pot) return;
   const t = now(), boom = t >= ST.explodeAt;
-  pot.textContent = t < ST.startAt ? '0' : (boom ? '펑!' : chickenValue(ST.startAt, t));
-  pot.style.color = boom ? '#EF5A5A' : 'var(--gold)';
+  const txt = t < ST.startAt ? '0' : (boom ? '펑!' : chickenValue(ST.startAt, t));
+  if ($('cBal')) balloonTick('cBal', 'cPot', ST.startAt, ST.explodeAt, t, 250, 'px', txt);
+  else { pot.textContent = txt; pot.style.color = boom ? '#EF5A5A' : 'var(--gold)'; }
   const ts = (play||{})[PID];
   const mine = $('cMine');
   if (mine) mine.textContent = typeof ts === 'number' ? (ts < ST.explodeAt ? chickenValue(ST.startAt, ts) + '점 챙겼어요!' : '펑… 0점') : (L.pressed ? L.chick + '점 챙기는 중…' : (boom ? '펑… 못 챙겼어요 0점' : ''));

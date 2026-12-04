@@ -328,6 +328,27 @@ function judgeMinor(alive, votes){
 
 // ── 치킨 버튼: 0.25초마다 1점씩 오름
 const CHICKEN_STEP = 250;
+// 풍선: 크기는 지난 시간만으로 정해져서(터지는 시각과 무관) 언제 터질지 힌트가 안 됨
+function balloonHtml(id, potId, max, unit){
+  return `<div style="height:${max * 1.2}${unit};width:100%;display:flex;align-items:flex-end;justify-content:center">
+    <div id="${id}" style="position:relative;width:${max * .3}${unit};height:${max * .36}${unit};transform-origin:50% 100%">
+      <div data-b="1" style="position:absolute;left:0;right:0;top:0;bottom:11%;border-radius:50% 50% 50% 50%/46% 46% 54% 54%;background:radial-gradient(circle at 32% 28%,#FF9A85,#E2533A 45%,#B8341B);box-shadow:inset -8px -12px 22px rgba(0,0,0,.18)"></div>
+      <div data-b="1" style="position:absolute;left:50%;bottom:6%;width:8%;height:6%;margin-left:-4%;background:#B8341B;clip-path:polygon(50% 0,100% 100%,0 100%)"></div>
+      <div data-b="1" style="position:absolute;left:50%;bottom:0;width:2px;height:7%;margin-left:-1px;background:#6B7280"></div>
+      <div id="${potId}" style="position:absolute;left:0;right:0;top:0;bottom:11%;display:flex;align-items:center;justify-content:center;font-weight:900;color:#fff;font-variant-numeric:tabular-nums;line-height:1;white-space:nowrap">0</div>
+    </div></div>`;
+}
+function balloonTick(id, potId, startAt, explodeAt, t, max, unit, text){
+  const el = document.getElementById(id), pot = document.getElementById(potId); if (!el || !pot) return;
+  const boom = t >= explodeAt, e = Math.max(0, Math.min(t, explodeAt) - startAt), f = Math.pow(Math.min(1, e / 25000), .8), w = max * (.3 + .7 * f);
+  el.style.width = w + unit; el.style.height = (w * 1.2) + unit;
+  el.querySelectorAll('[data-b]').forEach(x => x.style.opacity = boom ? 0 : 1);
+  pot.style.fontSize = (boom ? max * .34 : Math.max(max * .09, w * .34)) + unit;
+  pot.style.color = boom ? '#EF5A5A' : '#fff';
+  const tx = String(text); if (pot.textContent !== tx) pot.textContent = tx;
+  const wob = (boom || t < startAt) ? 0 : (1 + 5 * f) * Math.sin(t / (260 - 150 * f));
+  el.style.transform = 'rotate(' + wob.toFixed(2) + 'deg)';
+}
 function chickenValue(startAt, t){ return Math.max(0, Math.floor((t - startAt) / CHICKEN_STEP)); }
 function rankChicken(alive, data, startAt, explodeAt){
   const rows = alive.map(pid => { const ts = (data||{})[pid]; const ok = typeof ts==='number' && ts < explodeAt; return {pid, v: ok ? chickenValue(startAt, ts) : 0, locked: typeof ts==='number', boom: !ok}; });
@@ -1097,10 +1118,10 @@ function build(){
     <canvas id="bCv" style="height:56vh;width:56vh;border-radius:2vh;background:#fff;border:1px solid var(--line);flex:none"></canvas>
     <div style="flex:1;min-width:0"><div style="font-size:3vh;font-weight:900;color:${teamColor(ST.team)}">${esc(teamName(cfg,ST.team))} 그리는 중</div>
       <div id="bDWho" style="font-size:3.4vh;font-weight:700;margin:1vh 0"></div><div class="huge" id="bDTime" style="font-size:9vh;text-align:left"></div><div id="bDFeed" style="margin-top:2vh"></div></div></div>`;
-  if (g === 't10') return `<div class="huge" id="bT10">0.00</div><div class="sub" style="text-align:center">3초 뒤에 숫자가 사라져요 · 딱 10초에!</div><div class="list" id="bList"></div>`;
+  if (g === 't10') return `<div class="huge" id="bT10">0.00</div><div class="sub" style="text-align:center">4초 뒤에 숫자가 사라져요 · 딱 10초에!</div><div class="list" id="bList"></div>`;
   if (TQ_GAMES.includes(g) || g === 'invest') return `<div id="tqB" style="width:100%;max-width:110vh;display:flex;flex-direction:column;gap:2vh;font-size:2.6vh"></div>`;
   if (g === 'minor') return `<div id="bMinor"></div>`;
-  if (g === 'chicken') return `<div class="huge" id="bPot" style="font-size:26vh;color:var(--gold)">0</div><div class="list" id="bList"></div>`;
+  if (g === 'chicken') return balloonHtml('bBal', 'bPot', 46, 'vh') + `<div class="list" id="bList"></div>`;
   return '';
 }
 
@@ -1170,7 +1191,7 @@ function tick2(){
   }
   if (ST.game === 't10' && $('bT10')){
     const el = t - ST.startAt;
-    $('bT10').textContent = t < ST.startAt ? Math.ceil((ST.startAt - t)/1000) : (el < 3000 ? fmtSec2(el) : '?.??');
+    $('bT10').textContent = t < ST.startAt ? Math.ceil((ST.startAt - t)/1000) : (el < 4000 ? fmtSec2(el) : '?.??');
     const done = asList(ST.alive).filter(p => typeof play[p] === 'number');
     $('bList').innerHTML = done.map(p => `<div class="row"><span style="flex:1;font-weight:700">${esc(playerName(players,p))}</span><span class="sub">멈춤</span></div>`).join('');
   }
@@ -1207,8 +1228,7 @@ function tick2(){
   }
   if (ST.game === 'chicken' && $('bPot')){
     const boom = t >= ST.explodeAt;
-    $('bPot').textContent = t < ST.startAt ? Math.ceil((ST.startAt - t)/1000) : (boom ? '펑!' : chickenValue(ST.startAt, t));
-    $('bPot').style.color = boom ? '#EF5A5A' : 'var(--gold)';
+    balloonTick('bBal', 'bPot', ST.startAt, ST.explodeAt, t, 46, 'vh', t < ST.startAt ? Math.ceil((ST.startAt - t)/1000) : (boom ? '펑!' : chickenValue(ST.startAt, t)));
     const list = Object.keys(play||{}).filter(p => typeof play[p] === 'number' && play[p] < ST.explodeAt).sort((a,b) => play[b] - play[a]);
     $('bList').innerHTML = list.map(p => `<div class="row"><span style="flex:1;font-weight:700">${esc(playerName(players,p))}</span><b>${chickenValue(ST.startAt, play[p])}점</b></div>`).join('');
   }
