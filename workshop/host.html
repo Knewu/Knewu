@@ -1166,7 +1166,7 @@ function balChips(list, max){ const a = list.slice(0, max || 99); return a.map(x
 
 // ── 노동법 O/X: 실제 판결 9건. 문제를 한꺼번에 주고 팀이 오가며 고른 뒤, 마감하면 한 문제씩 공개
 // rd 1 = 징계(O: 법원이 징계를 인정), rd 2 = 산재(O: 산재로 인정). 내용은 사회자가 준 문서 그대로
-const OX_ROUNDS = {1: {name: '이 징계, 법원이 인정했을까?', o: '징계 정당', x: '징계 부당'}, 2: {name: '이거 산재일까?', o: '산재 맞다', x: '산재 아니다'}};
+const OX_ROUNDS = {1: {name: '이 징계, 법원이 인정했을까?', short: '징계', o: '징계 정당', x: '징계 부당'}, 2: {name: '이거 산재일까?', short: '산재', o: '산재 맞다', x: '산재 아니다'}};
 const OX_SECS = 70;   // 문제당 시간
 const OX_ITEMS = [
   {id: 'a1', rd: 1, t: '새벽에 회사에서 잔 직원들',
@@ -1221,6 +1221,7 @@ function judgeOx(teamIds, play, ids){
     out[t] = {a, n, pts}; });
   return out;
 }
+function oxBase(v, t){ return Number(((v || {}).base || {})[t]) || 0; }   // 앞 단계에서 딴 점수
 function oxScoreUpTo(res, ids, k){ let s = 0; for (let i = 0; i < k; i++) if (oxPick((res || {}).a, ids[i]) === oxItem(ids[i]).ans) s++; return s; }
 function oxCaseHtml(it, opt){
   opt = opt || {};
@@ -1233,12 +1234,12 @@ function oxRevealHtml(v, k, cfg, myT, opt){
   opt = opt || {};
   const ids = asList(v.ids), it = oxItem(ids[k]), res = v.res || {}, teams = Object.keys(res).map(Number).sort((a, b) => a - b);
   const mine = myT ? oxPick((res[myT] || {}).a, it.id) : '';
-  return `<div class="card center"><div class="muted">${k + 1} / ${ids.length} · ${esc(it.t)}</div>
+  return `<div class="card center"><div class="muted">${it.rd}단계 · ${k + 1} / ${ids.length} · ${esc(it.t)}</div>
       <div style="font-size:${opt.big ? '2.6em' : '34px'};font-weight:900;color:var(--accent);margin:.15em 0">${it.ans === 'o' ? 'O' : 'X'} <span style="font-size:.55em">${esc(it.out)}</span></div>
       ${myT ? `<div style="font-weight:900">${mine ? (mine === it.ans ? '⭕ 우리 팀 정답!' : '❌ 우리 팀은 ' + esc(oxLabel(it, mine))) : '우리 팀은 안 골랐어요'}</div>` : ''}</div>
     <div class="card"><div style="line-height:1.6">${esc(it.why)}</div>${it.flip ? `<div style="margin-top:.5em;font-weight:700">${esc(it.flip)}</div>` : ''}<div class="muted" style="margin-top:.5em">${esc(it.cite)}</div></div>
     <div class="card">${teams.map(t => { const a = oxPick(res[t].a, it.id); return `<div class="row"><span class="dot" style="background:${teamColor(t)}"></span><span style="flex:1;font-weight:700">${esc(teamName(cfg, t))}</span>
-      <span class="muted">${a ? (a === 'o' ? 'O' : 'X') : '안 고름'}</span><span style="width:2em;text-align:center">${a ? (a === it.ans ? '⭕' : '❌') : '➖'}</span><b style="width:3.2em;text-align:right">${oxScoreUpTo(res[t], ids, k + 1)}점</b></div>`; }).join('')}</div>`;
+      <span class="muted">${a ? (a === 'o' ? 'O' : 'X') : '안 고름'}</span><span style="width:2em;text-align:center">${a ? (a === it.ans ? '⭕' : '❌') : '➖'}</span><b style="width:3.2em;text-align:right">${oxBase(v, t) + oxScoreUpTo(res[t], ids, k + 1)}점</b></div>`; }).join('')}</div>`;
 }
 
 // 비밀번호는 해시로만 들어 있어요 (바꾸려면 새 비밀번호의 SHA-256 값으로 교체)
@@ -1375,8 +1376,8 @@ const HOST_GUIDE = {
   numq: {time: '7분 · 3~5문제', say: '팀이 상의해서 숫자 하나만 냅니다. 정답에 가장 가까운 팀이 이깁니다.',
     steps: ['문제를 고르고 「문제 열기」 → 다 냈으면 「지금 마감」', '정답은 사회자 화면에만 보여요. 팀별 답을 먼저 읽고 정답을 공개하세요', '가까운 순으로 3·2·1점. 3~5문제 하고 「끝내기」 → 「점수 반영」'],
     note: '앞쪽 12문제가 조합 역사 숫자예요. 정답 뒤에 한마디 뒷얘기를 붙이면 좋아요.'},
-  ox: {time: '15~20분 · 9문제', say: '실제 판결입니다. 법원이 어떻게 봤을지 팀끼리 상의해서 O, X를 고르세요. 문제는 앞뒤로 오가며 풀 수 있고 마감 전까지 바꿀 수 있습니다.',
-    steps: ['「전체 9문제 시작」(시간이 없으면 산재 5문제만). 1라운드는 "징계를 법원이 인정했다"가 O, 2라운드는 "산재로 인정됐다"가 O예요', '팀별로 몇 문제 골랐는지 보다가 「지금 마감 · 채점」. 모자라면 「1분 더」', '한 문제씩 정답과 이유를 읽어 주고 「다음 문제 공개」. 끝까지 가면 「끝내기」 → 「점수 반영」'],
+  ox: {time: '15~20분 · 2단계', say: '실제 판결입니다. 법원이 어떻게 봤을지 팀끼리 상의해서 O, X를 고르세요. 문제는 앞뒤로 오가며 풀 수 있고 마감 전까지 바꿀 수 있습니다.',
+    steps: ['「1단계 시작」 징계 4문제(약 5분). "징계를 법원이 인정했다"가 O예요. 다 골랐으면 「지금 마감 · 채점」, 모자라면 「1분 더」', '한 문제씩 정답과 이유를 읽어 주고 「다음 문제 공개」. 4번까지 보면 중간 순위가 떠요', '「2단계 시작」 산재 5문제(약 6분). "산재로 인정됐다"가 O예요. 같은 식으로 공개하고 「끝내기」 → 「점수 반영」'],
     note: '2심과 대법원 판단이 갈린 문제가 6개예요. 틀린 팀에는 "고등법원 판사도 그렇게 봤다"고 말해 주세요. 대법원이 돌려보낸 사건은 대법원 판단이 정답이고, 그 뒤 최종 결과는 확인하지 않은 거예요. 문제별 유의사항은 공개 화면에 사회자에게만 떠요.'},
   invest: {time: '15분 · 5라운드', say: '1980년 말로 돌아갑니다. 팀마다 은마아파트 한 채 값 2,200만 원이 있습니다. 어디에 넣으시겠습니까?',
     steps: ['라운드마다 그해 뉴스를 읽어 주세요. 그게 힌트예요', '2분 동안 팀이 상의해서 나눠 넣어요. 금액(✎)을 눌러 직접 적거나 +/− 버튼으로. 모자라면 「30초 더」', '「지금 마감 · 결과 공개」 → 몇 배가 됐는지 같이 보고 → 「다음 시대로」. 5라운드 뒤 제일 부자인 팀이 1등'],
@@ -1522,6 +1523,7 @@ async function act(a, d){
     case 'oxClose': closeOx(); break;
     case 'oxRv': if (ST.ox && ST.ox.step === 'reveal'){ const n = asList(ST.ox.ids).length; update(R('state/ox'), {rv: Math.max(1, Math.min(n, (ST.ox.rv || 1) + Number(d.v)))}); } break;
     case 'oxEnd': finalizeOx(); break;
+    case 'oxStage2': stage2Ox(); break;
     case 'invMore': if (ST.inv && ST.inv.step === 'bet') update(R('state/inv'), {closeAt: Math.max(ST.inv.closeAt, now()) + 30000}); break;
     case 'invNext': nextInvest(); break;
     case 'invEnd': finalizeInvest(); break;
@@ -1558,7 +1560,7 @@ function menuView(){
     ${menuItem('순서 맞히기', '조합 역사 5개를 팀이 상의해서 줄 세우기', 'order', true)}
     ${menuItem('단서 추리', '단서가 하나씩 · 빨리 맞힐수록 큰 점수', 'clue', true)}
     ${menuItem('숫자 감 잡기', '조합 역사 숫자 · 가장 가까운 팀', 'numq', true)}
-    ${menuItem('노동법 O/X', '실제 판결 9건 · 팀이 상의해서 O/X · 15분쯤', 'ox', true)}
+    ${menuItem('노동법 O/X', '실제 판결 · 1단계 징계 4문제 → 2단계 산재 5문제 · 15분쯤', 'ox', true)}
     ${menuItem('타임머신 투자', '1980년으로 돌아가 아파트 한 채 값 굴리기 · 5라운드 · 15분쯤', 'invest', true)}</div>
   <div><div class="sec-t">팀전 · 몸으로</div>
     ${menuItem('폰 줄다리기', '10초 연타 · 팀 평균으로 비교', 'tug', true)}</div>
@@ -2384,28 +2386,36 @@ function oxPanel(){
   const nt = activeTeams().length, v = ST.ox;
   if (ST.phase === 'live' && v){
     const ids = asList(v.ids);
-    if (v.step === 'solve') return `<div class="card"><div class="gl"><span style="color:var(--gold)">${ids.length}문제 푸는 중</span><span class="muted">팀끼리 상의</span></div>
+    const rdNow = oxItem(ids[0]).rd;
+    if (v.step === 'solve') return `<div class="card"><div class="gl"><span style="color:var(--gold)">${rdNow}단계 · ${OX_ROUNDS[rdNow].short} ${ids.length}문제 푸는 중</span><span class="muted">팀끼리 상의</span></div>
         <div class="big" id="hoTime" style="font-size:44px"></div><div id="hoSubs"></div></div>
       <div class="grid2"><button class="btn ghost" data-act="oxMore">1분 더</button><button class="btn main" data-act="oxClose">지금 마감 · 채점</button></div>
       <details class="card"><summary style="font-weight:900;cursor:pointer">문제와 정답 미리 보기 (사회자만)</summary>${ids.map((id, i) => { const it = oxItem(id); return `<div class="row"><span class="num">${i + 1}</span><span style="flex:1">${esc(it.t)}</span><b>${it.ans === 'o' ? 'O' : 'X'}</b><span class="muted" style="margin-left:6px">${esc(it.out)}</span></div>`; }).join('')}</details>`;
     const k = Math.max(0, Math.min(ids.length - 1, (v.rv || 1) - 1)), it = oxItem(ids[k]), last = k >= ids.length - 1;
     return `<details class="card"><summary style="font-weight:900;cursor:pointer">${k + 1}번 문제 다시 읽기</summary><div style="margin-top:6px;font-size:14px">${oxCaseHtml(it)}</div></details>` + oxRevealHtml(v, k, cfg, 0) +
       (it.note ? `<div class="card"><div class="sec-t">진행자 유의 (사회자만 보여요)</div><div class="muted">${esc(it.note)}</div></div>` : '') +
-      `<div class="grid2"><button class="btn ghost" data-act="oxRv" data-v="-1" ${k === 0 ? 'disabled' : ''}>◀ 이전 문제</button>${last ? `<button class="btn main" data-act="oxEnd">끝내기 (순위 확정)</button>` : `<button class="btn main" data-act="oxRv" data-v="1">다음 문제 공개 (${k + 2} / ${ids.length})</button>`}</div>`;
+      `<div class="grid2"><button class="btn ghost" data-act="oxRv" data-v="-1" ${k === 0 ? 'disabled' : ''}>◀ 이전 문제</button>${last ? (rdNow === 1 ? `<button class="btn main" data-act="oxStage2">2단계 시작 · 산재 5문제</button>` : `<button class="btn main" data-act="oxEnd">끝내기 (순위 확정)</button>`) : `<button class="btn main" data-act="oxRv" data-v="1">다음 문제 공개 (${k + 2} / ${ids.length})</button>`}</div>
+      ${last && rdNow === 1 ? `<div class="card"><div class="sec-t">1단계 중간 순위</div>${tqRankHtml(tqRank(oxTally(v), activeTeams()), cfg)}</div><button class="btn ghost" data-act="oxEnd">시간이 없으면 여기서 끝내기 (순위 확정)</button>` : ''}`;
   }
-  const starts = `<button class="btn main" data-act="oxStart" data-v="all" ${nt >= 2 ? '' : 'disabled'}>전체 9문제 시작 (${nt}팀 · ${Math.round(9 * OX_SECS / 60)}분)</button>
-    <div class="grid2"><button class="btn ghost" data-act="oxStart" data-v="r1" ${nt >= 2 ? '' : 'disabled'}>징계 4문제만</button><button class="btn ghost" data-act="oxStart" data-v="r2" ${nt >= 2 ? '' : 'disabled'}>산재 5문제만</button></div>`;
+  const starts = `<button class="btn main" data-act="oxStart" data-v="r1" ${nt >= 2 ? '' : 'disabled'}>1단계 시작 · 징계 4문제 (${nt}팀)</button>
+    <button class="btn ghost" data-act="oxStart" data-v="r2" ${nt >= 2 ? '' : 'disabled'}>시간이 없으면 2단계만 · 산재 5문제</button>`;
   if (ST.phase === 'result'){
     const r = ST.result || {}, rows = asList(r.rows);
     return `<div class="card"><div class="sec-t">노동법 O/X 최종</div>${tqRankHtml(rows, cfg)}</div>${applyBtn('점수 반영: 1·2·3위 팀 +3 / +2 / +1')}<div class="sec-t" style="margin-top:6px">다시 하려면</div>` + starts;
   }
-  return `<div class="card"><div style="font-size:20px;font-weight:900">노동법 O/X</div><div class="muted" style="margin-top:4px">실제 판결 9건(징계 4 · 산재 5)이 한꺼번에 나와요. 팀이 문제를 오가며 상의해서 O/X를 고르고, 마감하면 한 문제씩 정답과 이유를 공개해요. 맞힌 문제 하나에 1점.</div></div>
+  return `<div class="card"><div style="font-size:20px;font-weight:900">노동법 O/X</div><div class="muted" style="margin-top:4px">실제 판결 9건을 두 단계로 나눠서 해요. 1단계 징계 4문제를 풀고 정답을 공개한 뒤, 2단계 산재 5문제로 넘어가요. 단계 안에서는 팀이 문제를 오가며 상의해서 O/X를 고르고 바꿀 수 있어요. 맞힌 문제 하나에 1점, 두 단계 합계로 순위.</div></div>
     ${starts}${nt >= 2 ? '' : '<div class="muted">팀이 2개 이상 있어야 해요. 먼저 팀을 짜 주세요.</div>'}`;
 }
 function startOx(mode){
   if (activeTeams().length < 2) return;
-  const ids = oxSet(mode);
+  const ids = oxSet(mode === 'r2' ? 'r2' : 'r1');
   setState({game:'ox', phase:'live', round: newRound(), ox: {ids, step: 'solve', rv: 0, closeAt: now() + ids.length * OX_SECS * 1000}});
+}
+function oxTally(v){ const tally = {}; activeTeams().forEach(t => tally[t] = oxBase(v, t) + (((v.res || {})[t] || {}).pts || 0)); return tally; }
+function stage2Ox(){
+  const v = ST.ox; if (!v || v.step !== 'reveal' || ST.phase !== 'live' || oxItem(asList(v.ids)[0]).rd !== 1) return;
+  const ids = oxSet('r2');
+  update(R('state'), {round: newRound(), ox: {ids, step: 'solve', rv: 0, closeAt: now() + ids.length * OX_SECS * 1000, base: oxTally(v)}});
 }
 async function closeOx(){
   const v = ST.ox; if (!v || v.step !== 'solve' || finalizing) return; finalizing = true;
@@ -2416,8 +2426,7 @@ async function closeOx(){
 }
 async function finalizeOx(){
   const v = ST.ox; if (!v || v.step !== 'reveal' || finalizing) return; finalizing = true;
-  const tally = {}; Object.keys(v.res || {}).forEach(t => tally[t] = v.res[t].pts || 0);
-  try{ await update(R('state'), {phase:'result', result:{kind:'tq', game:'ox', rows: tqRank(tally, activeTeams()), applied:false}}); }
+  try{ await update(R('state'), {phase:'result', result:{kind:'tq', game:'ox', rows: tqRank(oxTally(v), activeTeams()), applied:false}}); }
   catch(e){ finalizing = false; console.warn(e); }
 }
 function tickOxHost(){

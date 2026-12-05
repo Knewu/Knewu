@@ -1138,7 +1138,7 @@ function balChips(list, max){ const a = list.slice(0, max || 99); return a.map(x
 
 // ── 노동법 O/X: 실제 판결 9건. 문제를 한꺼번에 주고 팀이 오가며 고른 뒤, 마감하면 한 문제씩 공개
 // rd 1 = 징계(O: 법원이 징계를 인정), rd 2 = 산재(O: 산재로 인정). 내용은 사회자가 준 문서 그대로
-const OX_ROUNDS = {1: {name: '이 징계, 법원이 인정했을까?', o: '징계 정당', x: '징계 부당'}, 2: {name: '이거 산재일까?', o: '산재 맞다', x: '산재 아니다'}};
+const OX_ROUNDS = {1: {name: '이 징계, 법원이 인정했을까?', short: '징계', o: '징계 정당', x: '징계 부당'}, 2: {name: '이거 산재일까?', short: '산재', o: '산재 맞다', x: '산재 아니다'}};
 const OX_SECS = 70;   // 문제당 시간
 const OX_ITEMS = [
   {id: 'a1', rd: 1, t: '새벽에 회사에서 잔 직원들',
@@ -1193,6 +1193,7 @@ function judgeOx(teamIds, play, ids){
     out[t] = {a, n, pts}; });
   return out;
 }
+function oxBase(v, t){ return Number(((v || {}).base || {})[t]) || 0; }   // 앞 단계에서 딴 점수
 function oxScoreUpTo(res, ids, k){ let s = 0; for (let i = 0; i < k; i++) if (oxPick((res || {}).a, ids[i]) === oxItem(ids[i]).ans) s++; return s; }
 function oxCaseHtml(it, opt){
   opt = opt || {};
@@ -1205,12 +1206,12 @@ function oxRevealHtml(v, k, cfg, myT, opt){
   opt = opt || {};
   const ids = asList(v.ids), it = oxItem(ids[k]), res = v.res || {}, teams = Object.keys(res).map(Number).sort((a, b) => a - b);
   const mine = myT ? oxPick((res[myT] || {}).a, it.id) : '';
-  return `<div class="card center"><div class="muted">${k + 1} / ${ids.length} · ${esc(it.t)}</div>
+  return `<div class="card center"><div class="muted">${it.rd}단계 · ${k + 1} / ${ids.length} · ${esc(it.t)}</div>
       <div style="font-size:${opt.big ? '2.6em' : '34px'};font-weight:900;color:var(--accent);margin:.15em 0">${it.ans === 'o' ? 'O' : 'X'} <span style="font-size:.55em">${esc(it.out)}</span></div>
       ${myT ? `<div style="font-weight:900">${mine ? (mine === it.ans ? '⭕ 우리 팀 정답!' : '❌ 우리 팀은 ' + esc(oxLabel(it, mine))) : '우리 팀은 안 골랐어요'}</div>` : ''}</div>
     <div class="card"><div style="line-height:1.6">${esc(it.why)}</div>${it.flip ? `<div style="margin-top:.5em;font-weight:700">${esc(it.flip)}</div>` : ''}<div class="muted" style="margin-top:.5em">${esc(it.cite)}</div></div>
     <div class="card">${teams.map(t => { const a = oxPick(res[t].a, it.id); return `<div class="row"><span class="dot" style="background:${teamColor(t)}"></span><span style="flex:1;font-weight:700">${esc(teamName(cfg, t))}</span>
-      <span class="muted">${a ? (a === 'o' ? 'O' : 'X') : '안 고름'}</span><span style="width:2em;text-align:center">${a ? (a === it.ans ? '⭕' : '❌') : '➖'}</span><b style="width:3.2em;text-align:right">${oxScoreUpTo(res[t], ids, k + 1)}점</b></div>`; }).join('')}</div>`;
+      <span class="muted">${a ? (a === 'o' ? 'O' : 'X') : '안 고름'}</span><span style="width:2em;text-align:center">${a ? (a === it.ans ? '⭕' : '❌') : '➖'}</span><b style="width:3.2em;text-align:right">${oxBase(v, t) + oxScoreUpTo(res[t], ids, k + 1)}점</b></div>`; }).join('')}</div>`;
 }
 
 const R = p => ref(db, ROOT + '/' + p);

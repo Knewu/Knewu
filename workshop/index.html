@@ -1203,7 +1203,7 @@ function balChips(list, max){ const a = list.slice(0, max || 99); return a.map(x
 
 // ── 노동법 O/X: 실제 판결 9건. 문제를 한꺼번에 주고 팀이 오가며 고른 뒤, 마감하면 한 문제씩 공개
 // rd 1 = 징계(O: 법원이 징계를 인정), rd 2 = 산재(O: 산재로 인정). 내용은 사회자가 준 문서 그대로
-const OX_ROUNDS = {1: {name: '이 징계, 법원이 인정했을까?', o: '징계 정당', x: '징계 부당'}, 2: {name: '이거 산재일까?', o: '산재 맞다', x: '산재 아니다'}};
+const OX_ROUNDS = {1: {name: '이 징계, 법원이 인정했을까?', short: '징계', o: '징계 정당', x: '징계 부당'}, 2: {name: '이거 산재일까?', short: '산재', o: '산재 맞다', x: '산재 아니다'}};
 const OX_SECS = 70;   // 문제당 시간
 const OX_ITEMS = [
   {id: 'a1', rd: 1, t: '새벽에 회사에서 잔 직원들',
@@ -1258,6 +1258,7 @@ function judgeOx(teamIds, play, ids){
     out[t] = {a, n, pts}; });
   return out;
 }
+function oxBase(v, t){ return Number(((v || {}).base || {})[t]) || 0; }   // 앞 단계에서 딴 점수
 function oxScoreUpTo(res, ids, k){ let s = 0; for (let i = 0; i < k; i++) if (oxPick((res || {}).a, ids[i]) === oxItem(ids[i]).ans) s++; return s; }
 function oxCaseHtml(it, opt){
   opt = opt || {};
@@ -1270,12 +1271,12 @@ function oxRevealHtml(v, k, cfg, myT, opt){
   opt = opt || {};
   const ids = asList(v.ids), it = oxItem(ids[k]), res = v.res || {}, teams = Object.keys(res).map(Number).sort((a, b) => a - b);
   const mine = myT ? oxPick((res[myT] || {}).a, it.id) : '';
-  return `<div class="card center"><div class="muted">${k + 1} / ${ids.length} · ${esc(it.t)}</div>
+  return `<div class="card center"><div class="muted">${it.rd}단계 · ${k + 1} / ${ids.length} · ${esc(it.t)}</div>
       <div style="font-size:${opt.big ? '2.6em' : '34px'};font-weight:900;color:var(--accent);margin:.15em 0">${it.ans === 'o' ? 'O' : 'X'} <span style="font-size:.55em">${esc(it.out)}</span></div>
       ${myT ? `<div style="font-weight:900">${mine ? (mine === it.ans ? '⭕ 우리 팀 정답!' : '❌ 우리 팀은 ' + esc(oxLabel(it, mine))) : '우리 팀은 안 골랐어요'}</div>` : ''}</div>
     <div class="card"><div style="line-height:1.6">${esc(it.why)}</div>${it.flip ? `<div style="margin-top:.5em;font-weight:700">${esc(it.flip)}</div>` : ''}<div class="muted" style="margin-top:.5em">${esc(it.cite)}</div></div>
     <div class="card">${teams.map(t => { const a = oxPick(res[t].a, it.id); return `<div class="row"><span class="dot" style="background:${teamColor(t)}"></span><span style="flex:1;font-weight:700">${esc(teamName(cfg, t))}</span>
-      <span class="muted">${a ? (a === 'o' ? 'O' : 'X') : '안 고름'}</span><span style="width:2em;text-align:center">${a ? (a === it.ans ? '⭕' : '❌') : '➖'}</span><b style="width:3.2em;text-align:right">${oxScoreUpTo(res[t], ids, k + 1)}점</b></div>`; }).join('')}</div>`;
+      <span class="muted">${a ? (a === 'o' ? 'O' : 'X') : '안 고름'}</span><span style="width:2em;text-align:center">${a ? (a === it.ans ? '⭕' : '❌') : '➖'}</span><b style="width:3.2em;text-align:right">${oxBase(v, t) + oxScoreUpTo(res[t], ids, k + 1)}점</b></div>`; }).join('')}</div>`;
 }
 
 const R = p => ref(db, ROOT + '/' + p);
@@ -1615,7 +1616,7 @@ function lobbyView(){
 const RULES = {
   invest: ['1980년 말로 돌아가요 · 팀마다 2,200만 원(은마아파트 34평 한 채 값)으로 시작', '아파트·주식·금·예금에 나눠 넣으면 10년 뒤 결과로 돈이 불어나요', '5번 반복해서 지금(2026년) 제일 부자인 팀이 승리 · 팀원 누구나 금액을 고칠 수 있어요'],
   telep: ['질문이 뜨면 각자 답을 써요 · 상의 금지!', '같은 답을 쓴 팀원이 많을수록 점수', '20초 안에 제출 · 마감 전까지 고칠 수 있어요'],
-  ox: ['실제 판결이 문제로 한꺼번에 나와요. 법원은 어떻게 봤을까요?', '팀끼리 상의해서 문제마다 O / X · 앞뒤로 오가며 바꿀 수 있어요', '마감하면 한 문제씩 정답 공개 · 맞힌 문제 하나에 1점'],
+  ox: ['실제 판결이 문제예요. 1단계 징계 4문제 → 정답 공개 → 2단계 산재 5문제', '팀끼리 상의해서 문제마다 O / X · 앞뒤로 오가며 바꿀 수 있어요', '단계마다 한 문제씩 정답 공개 · 맞힌 문제 하나에 1점'],
   order: ['항목 5개를 팀끼리 상의해서 순서대로 줄 세워요', '▲▼로 옮기면 팀원 화면에도 바로 바뀌어요 · 팀에서 아무나', '제자리에 놓은 항목 하나당 1점 · 60초'],
   numq: ['숫자 문제가 나와요 · 팀끼리 상의하세요', '팀에서 아무나 한 명이 팀 답을 입력 (고칠 수 있어요)', '정답에 가장 가까운 팀부터 3·2·1점'],
   clue: ['단서가 8초마다 하나씩 열려요 · 팀끼리 상의하세요', '빨리 맞힐수록 큰 점수 (첫 단서 5점 → 마지막 1점)', '답은 팀당 딱 한 번! 틀리면 0점'],
@@ -1874,9 +1875,9 @@ function oxView(){
   const v = ST.ox; if (!v) return `<div class="grow"><div class="big">곧 시작해요</div></div>`;
   const ids = asList(v.ids), t = myTeam();
   if (v.step === 'reveal'){
-    const k = Math.max(0, Math.min(ids.length - 1, (v.rv || 1) - 1));
-    return `<div class="gl"><span class="gold">정답 공개</span><span>${t ? '우리 팀 ' + oxScoreUpTo((v.res || {})[t], ids, k + 1) + '점' : ''}</span></div>` + oxRevealHtml(v, k, cfg, t) +
-      `<div class="muted center">사회자가 다음 문제를 넘겨요</div>`;
+    const k = Math.max(0, Math.min(ids.length - 1, (v.rv || 1) - 1)), it0 = oxItem(ids[k]);
+    return `<div class="gl"><span class="gold">${it0.rd}단계 정답 공개</span><span>${t ? '우리 팀 ' + (oxBase(v, t) + oxScoreUpTo((v.res || {})[t], ids, k + 1)) + '점' : ''}</span></div>` + oxRevealHtml(v, k, cfg, t) +
+      `<div class="muted center">${k >= ids.length - 1 && it0.rd === 1 ? '1단계 끝! 사회자가 2단계를 열어요' : '사회자가 다음 문제를 넘겨요'}</div>`;
   }
   if (!L.ox || L.ox.r !== ST.round) L.ox = {r: ST.round, idx: 0};
   return `<div class="gl"><span class="gold" id="oxHead"></span><span id="oxTime" style="font-weight:900"></span></div>
@@ -1890,7 +1891,7 @@ function oxShow(){
   const v = ST.ox; if (!v || !$('oxCase')) return;
   const ids = asList(v.ids), i = Math.max(0, Math.min(ids.length - 1, L.ox.idx)), it = oxItem(ids[i]);
   L.ox.idx = i;
-  $('oxHead').textContent = (i + 1) + ' / ' + ids.length + ' · ' + OX_ROUNDS[it.rd].name;
+  $('oxHead').textContent = it.rd + '단계 · ' + (i + 1) + ' / ' + ids.length + ' · ' + OX_ROUNDS[it.rd].name;
   $('oxCase').innerHTML = oxCaseHtml(it); $('oxCase').dataset.id = it.id;
   if ($('oxO')){ $('oxO').textContent = 'O · ' + OX_ROUNDS[it.rd].o; $('oxX').textContent = 'X · ' + OX_ROUNDS[it.rd].x; }
   $('oxPrev').disabled = i === 0; $('oxNext').disabled = i === ids.length - 1;
