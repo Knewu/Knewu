@@ -216,6 +216,8 @@ function judgeNunchi(alive, presses, windowMs){
 }
 
 // ── 무궁화 순위: 골인 순 → 생존자 진행도 순 → 탈락자
+// 무궁화 세 판: 판이 갈수록 골인까지 멀어지고(신호 턴이 늘어남), 마지막 판은 점수 2배
+const MUG_ROUNDS = [{goal: 30, mult: 1}, {goal: 50, mult: 1}, {goal: 80, mult: 2}];
 function rankMugung(alive, prog, goal){
   const rows = alive.map(pid=>{
     const d = (prog||{})[pid] || {};
@@ -962,19 +964,16 @@ const TQ_SECS = {telep: 20, numq: 40, order: 60};
 const CLUE_STEP = 8000, CLUE_TAIL = 12000;
 const TELEP_PRESETS = ['회식 메뉴 하면?', '여름 휴가지 하면?', '라면에 넣는 것 하나만?', '겨울 간식 하면?', '빨간색 하면 떠오르는 것?', '우리나라 대표 산은?',
   '노동조합 하면 떠오르는 단어?', '전기 하면 떠오르는 단어?', '치킨은 무슨 맛?', '워크숍 하면 떠오르는 것?', '한국 대표 음식 하나만?', '월요일 아침 하면 떠오르는 것?'];
+// 순서 맞히기와 답이 겹치는 네 문제(창립 연도·창립 인원·첫 직선 지지율·지회 수)는 뺐고, 순서 문제의 연도가 드러나지 않게 문구에서 연도를 뺌
 const NUMQ_PRESETS = [
-  {q: '우리 조합이 창립된 해는?', ans: 1946, unit: '년'},
-  {q: '창립 때 모인 인원은 약 몇 명?', ans: 30, unit: '명'},
   {q: '김주영 위원장이 조직을 이끈 햇수는?', ans: 12, unit: '년'},
   {q: '올해 3월 위원장 선거 지지율은?', ans: 78.02, unit: '%'},
-  {q: '1961년 재결성 첫해 조합원 수는?', ans: 7997, unit: '명'},
-  {q: '1961년 재결성 때 조합비는 1인당 몇 환?', ans: 500, unit: '환'},
-  {q: '2000년 첫 직선 위원장 선거 지지율은?', ans: 83, unit: '%'},
-  {q: '2001년 발전 분할로 갈라진 동료는 약 몇 명?', ans: 14000, unit: '명'},
+  {q: '전기 3사 통합으로 재결성한 첫해 조합원 수는?', ans: 7997, unit: '명'},
+  {q: '재결성 때 조합비는 1인당 몇 환?', ans: 500, unit: '환'},
+  {q: '발전 분할로 갈라진 동료는 약 몇 명?', ans: 14000, unit: '명'},
   {q: '재정자립기금 적립부터 웨이브제주 개관까지 몇 년?', ans: 48, unit: '년'},
   {q: '해방 직후 경전종업원조합이 받아낸 생활보장급은 몇 만 원?', ans: 450, unit: '만 원'},
   {q: '청평 호명호반 순직사원 위령탑의 높이는?', ans: 21, unit: 'm'},
-  {q: '2026년 3월 말 기준 지회는 몇 개?', ans: 290, unit: '개'},
   {q: '덕유산 향적봉의 높이는?', ans: 1614, unit: 'm'},
   {q: '피아노 건반은 모두 몇 개?', ans: 88, unit: '개'},
   {q: '1년은 몇 시간? (365일 기준)', ans: 8760, unit: '시간'},
@@ -1308,7 +1307,7 @@ function presTick(){
   if (el.textContent !== txt){ el.textContent = txt; el.style.display = ''; el.style.background = off.length ? '#FBEBEB' : '#E5F4E4'; el.style.color = off.length ? '#B8341B' : '#1F6B3A'; }
 }
 let RAW = {game:'lobby'}, menuForce = true, roomSetup = false, advBusy = false, pkPending = null;
-const FLOW = ['bal','tug5','ox','mugung','invest','numq','chicken'];   // 추천 순서 (메뉴 맨 위 카드에만 씀)
+const FLOW = ['bal','tug5','ox','t10','invest','order','mugung'];   // 추천 순서 (메뉴 맨 위 카드에만 씀)
 function effState(){
   if ((RAW.game || 'lobby') === 'lobby' && !menuForce && !PK.done(ROOMD, now(), 15000)) return {game:'room', phase:'live', round:'auto'};
   return RAW;
@@ -1319,7 +1318,7 @@ function syncState(){
   ST = n; finalizing = false; syncPlay(); return true;
 }
 let pts = {tug:2, nunchi:1};
-let mugGoal = 50, mugManual = true;   // 무궁화 신호: 기본은 사회자가 직접 누르는 수동
+let mugGoal = 30, mugManual = true;   // 무궁화 신호: 기본은 사회자가 직접 누르는 수동
 
 // ── 비밀번호
 async function sha256(s){
@@ -1416,8 +1415,8 @@ const HOST_GUIDE = {
   clue: {time: '7분 · 3~5문제', say: '단서가 8초마다 하나씩 열립니다. 빨리 맞힐수록 큰 점수지만 답은 팀당 딱 한 번입니다.',
     steps: ['문제를 고르고 「문제 열기」. 단서는 자동으로 열려요', '첫 단서에 맞히면 5점, 마지막 단서면 1점. 틀리면 그 문제는 끝', '3~5문제 하고 「끝내기」 → 「점수 반영」'],
     note: '팀원 누구든 한 명이 내면 팀 답이 돼요. "상의하고 한 명만 누르세요"라고 말해 주세요.'},
-  mugung: {time: '3분', say: '초록불일 때만 연타! 빨간불에 누르면 바로 탈락입니다.',
-    steps: ['시작하면 「초록불」 「빨간불!」 큰 버튼이 떠요. 사회자가 직접 눌러요', '"무궁화 꽃이 피었습니다~"를 외치고 끝에 「빨간불!」. 길이를 바꿔 가며 속이면 재밌어요', '골인 순서대로 1·2·3등 → 「점수 반영」'],
+  mugung: {time: '6분 · 세 판', say: '초록불일 때만 연타! 빨간불에 누르면 바로 탈락입니다. 세 판 하고, 마지막 판은 점수 두 배!',
+    steps: ['시작하면 「초록불」 「빨간불!」 큰 버튼이 떠요. 사회자가 직접 눌러요. "무궁화 꽃이 피었습니다~"를 외치고 끝에 「빨간불!」', '판이 끝나면 「점수 반영」 → 「2판 시작」. 골인 거리가 30 → 50 → 80번으로 늘어나서 뒤로 갈수록 신호를 더 여러 번 버텨야 해요', '3판은 점수 2배(+6 / +4 / +2)라 역전이 나와요. "마지막 판, 두 배입니다!"로 분위기를 올려 주세요'],
     note: '혼자 진행이 버거우면 시작 전에 「자동」으로 바꾸면 신호가 알아서 바뀌어요.'},
   numq: {time: '7분 · 3~5문제', say: '팀이 상의해서 숫자 하나만 냅니다. 정답에 가장 가까운 팀이 이깁니다.',
     steps: ['문제를 고르고 「문제 열기」 → 다 냈으면 「지금 마감」', '정답은 사회자 화면에만 보여요. 팀별 답을 먼저 읽고 정답을 공개하세요', '가까운 순으로 3·2·1점. 3~5문제 하고 「끝내기」 → 「점수 반영」'],
@@ -1517,7 +1516,7 @@ async function act(a, d){
     case 'nunchiEnd': finalizeNunchi(); break;
     case 'mugGoal': mugGoal = Number(d.v); render(); break;
     case 'mugMode': mugManual = d.v === 'manual'; render(); break;
-    case 'mugStart': startMugung(); break;
+    case 'mugStart': startMugung(d.v); break;
     case 'mugEnd': finalizeMugung(); break;
     case 'mugAuto': {
       const cur = mugLight(ST, now());
@@ -1599,27 +1598,27 @@ function menuView(){
   return `${warn}
   <details class="card"><summary style="font-weight:900;cursor:pointer">추천 순서와 걸리는 시간 (합쳐서 1시간쯤)</summary>
     <ol style="margin:8px 0 0;padding-left:20px;line-height:1.6"><li><b>랜덤 숙소 배정</b>: 입장하면 자동으로 떠요 (낮)</li>${FLOW.map(k => `<li><b>${GAME_TITLES[k]}</b>${HOST_GUIDE[k] ? ' <span class="muted">' + HOST_GUIDE[k].time + '</span>' : ''}</li>`).join('')}</ol>
-    <div class="muted" style="margin-top:8px">게임마다 「열기」를 누르면 진행 메모(할 말·순서)가 같이 떠요. 아래 메뉴도 이 순서로 놓여 있어요. 2·6·7번은 둘 중 하나를 고르면 되고, 순서를 바꿔도 돼요. 끝나면 「점수 반영」 → 「메뉴로」 돌아와서 다음 게임을 골라요. 고르는 동안 참가자 폰은 대기 화면, 큰 화면은 지금 순위가 떠요. 점수를 고칠 일이 생기면 「점수」 탭에서 +1 / −1. 큰 화면은 board.html을 TV에 띄워요.</div></details>
+    <div class="muted" style="margin-top:8px">게임마다 「열기」를 누르면 진행 메모(할 말·순서)가 같이 떠요. 아래 메뉴도 이 순서로 놓여 있어요. 순서를 바꾸거나 여유분에서 골라도 돼요. 끝나면 「점수 반영」 → 「메뉴로」 돌아와서 다음 게임을 골라요. 고르는 동안 참가자 폰은 대기 화면, 큰 화면은 지금 순위가 떠요. 점수를 고칠 일이 생기면 「점수」 탭에서 +1 / −1. 큰 화면은 board.html을 TV에 띄워요.</div></details>
   <div><div class="sec-t">먼저</div>
     ${menuItem('랜덤 숙소 배정', PK.done(ROOMD, now(), 0) ? '결과 보기 · 호실 적기 · 다시 뽑기' : '파친코 · 2인 1실 · 16명 · 참가자 폰에는 입장하면 바로 떠요 (총무 구슬은 여기서)', 'room', true)}</div>
   <div><div class="sec-t">1 · 팀 정하기</div>
-    ${menuItem('밸런스 팀 짜기', '둘 중 하나 22문항 → 답이 겹치는 사람끼리 팀 (랜덤 배정은 「팀·인원」 탭)', 'bal', true)}</div>
-  <div><div class="sec-t">2 · 간단한 팀전 (하나 골라요)</div>
-    ${menuItem('다 같이 줄다리기', '모든 팀이 동시에 · 세 판(기본 → 릴레이 → 깜깜이) · 몸풀기', 'tug5', true)}
-    ${menuItem('순서 맞히기', '조합 역사 5개를 팀이 상의해서 줄 세우기 · 3문제', 'order', true)}</div>
+    ${menuItem('밸런스 팀 짜기', '둘 중 하나 22문항 → 답이 겹치는 사람끼리 팀 → 팀 이름 정하기', 'bal', true)}</div>
+  <div><div class="sec-t">2 · 간단한 팀전</div>
+    ${menuItem('다 같이 줄다리기', '모든 팀이 동시에 · 세 판(기본 → 릴레이 → 깜깜이) · 몸풀기', 'tug5', true)}</div>
   <div><div class="sec-t">3 · 노동법</div>
     ${menuItem('노동법 O/X', '실제 판결 · 1단계 징계 4문제 → 2단계 산재 5문제 · 15분쯤', 'ox', true)}</div>
-  <div><div class="sec-t">4 · 개인전</div>
-    ${menuItem('무궁화 꽃이 피었습니다', '초록엔 연타, 빨강엔 멈춤', 'mugung', true)}</div>
+  <div><div class="sec-t">4 · 쉬어가는 개인전</div>
+    ${menuItem('10초 맞히기', '감으로 10.00초에 멈추기 · 2분', 't10', true)}</div>
   <div><div class="sec-t">5 · 메인 팀전</div>
     ${menuItem('타임머신 투자', '1980년으로 돌아가 아파트 한 채 값 굴리기 · 5라운드 · 15분쯤', 'invest', true)}</div>
-  <div><div class="sec-t">6 · 가벼운 팀전 (하나 골라요)</div>
-    ${menuItem('숫자 감 잡기', '조합 역사 숫자 · 가장 가까운 팀', 'numq', true)}
-    ${menuItem('단서 추리', '단서가 하나씩 · 빨리 맞힐수록 큰 점수', 'clue', true)}</div>
-  <div><div class="sec-t">7 · 화끈한 개인전으로 마무리 (하나 골라요)</div>
+  <div><div class="sec-t">6 · 가벼운 팀전</div>
+    ${menuItem('순서 맞히기', '조합 역사 5개를 팀이 상의해서 줄 세우기 · 3문제', 'order', true)}</div>
+  <div><div class="sec-t">7 · 화끈한 마무리</div>
+    ${menuItem('무궁화 꽃이 피었습니다', '초록엔 연타, 빨강엔 멈춤 · 세 판 · 마지막 판 점수 2배', 'mugung', true)}</div>
+  <div><div class="sec-t">여유분 (시간이 남으면)</div>
     ${menuItem('풍선 불기', '버틸수록 점수 · 터지면 0점 · 3판', 'chicken', true)}
-    ${menuItem('10초 맞히기', '감으로 10.00초에 멈추기', 't10', true)}</div>
-  <div><div class="sec-t">여유분</div>
+    ${menuItem('숫자 감 잡기', '조합 역사 숫자 · 가장 가까운 팀', 'numq', true)}
+    ${menuItem('단서 추리', '단서가 하나씩 · 빨리 맞힐수록 큰 점수', 'clue', true)}
     ${menuItem('눈치게임', '1부터 차례로 · 겹치면 둘 다 탈락', 'nunchi', true)}
     ${menuItem('릴레이 캐치마인드', '이어 그리기 · 다른 팀이 맞히기', 'draw', true)}</div>
   <details><summary class="muted" style="padding:8px 4px;cursor:pointer">뺀 게임 보기 (텔레파시 · 1대1 줄다리기 · 에니어그램 팀 짜기 · 폭탄 해체 · 인간 피아노 · 소수파 생존)</summary>
@@ -1846,33 +1845,35 @@ function mugungPanel(){
       <div class="card"><div class="gl"><span style="color:var(--gold)">현재 순위</span><span class="muted" id="mInfo"></span></div><div id="mList"></div></div>
       <button class="btn main" data-act="mugEnd">지금 끝내기</button>`;
   }
-  const goals = [30, 50, 80].map(v => `<button class="btn ${mugGoal===v?'':'ghost'}" data-act="mugGoal" data-v="${v}">${v}번</button>`).join('');
-  const startBtn = `<button class="btn ${ST.phase==='result'?'ghost':'main'}" data-act="mugStart" ${n>=1?'':'disabled'}>${ST.phase==='result'?'한 판 더':'시작'} (접속 ${n}명 전원)</button>`;
-  const goalCard = `<div class="sec-t">골인까지 연타 횟수</div><div class="grid3">${goals}</div>
-    <div class="sec-t" style="margin-top:10px">신호</div><div class="grid2"><button class="btn ${mugManual?'':'ghost'}" data-act="mugMode" data-v="manual">수동 (내가 누름)</button><button class="btn ${mugManual?'ghost':''}" data-act="mugMode" data-v="auto">자동</button></div>`;
+  const modeCard = `<div class="sec-t">신호</div><div class="grid2"><button class="btn ${mugManual?'':'ghost'}" data-act="mugMode" data-v="manual">수동 (내가 누름)</button><button class="btn ${mugManual?'ghost':''}" data-act="mugMode" data-v="auto">자동</button></div>`;
+  const rdLine = (m, i) => `${i + 1}판 골인 ${m.goal}번${m.mult > 1 ? ' · 점수 ' + m.mult + '배' : ''}`;
+  const startBtn = (k, main) => `<button class="btn ${main ? 'main' : 'ghost'}" data-act="mugStart" data-v="${k}" ${n>=1?'':'disabled'}>${rdLine(MUG_ROUNDS[k - 1], k - 1)} 시작 (접속 ${n}명 전원)</button>`;
   if (ST.phase === 'result'){
-    const r = ST.result || {};
+    const r = ST.result || {}, mr = Number(r.mr) || 1, mult = Number(r.mult) || 1;
     const rows = (r.rows||[]).map(x => `<div class="row"><span class="num">${x.rank||'-'}</span><span style="flex:1;font-weight:700" class="${x.out?'strike':''}">${esc(nm(x.name))}</span><span class="muted">${x.out?'탈락':(x.fin?'골인':x.p+'/'+r.goal)}</span></div>`).join('');
     const has = (r.rows||[]).some(x => x.rank && x.rank <= 3);
-    return `<div class="card">${rows}</div>
-      ${has ? applyBtn('점수 반영: 1·2·3등 +3 / +2 / +1 (개인 + 그 팀)') : ''}
-      ${goalCard}${startBtn}`;
+    return `<div class="card"><div class="sec-t">${mr} / ${MUG_ROUNDS.length}판 결과${mult > 1 ? ' · 점수 ' + mult + '배' : ''}</div>${rows}</div>
+      ${has ? applyBtn('점수 반영: 1·2·3등 +' + MUGUNG_POINTS.map(p => p * mult).join(' / +') + ' (개인 + 그 팀)') : ''}
+      ${mr < MUG_ROUNDS.length ? `<div class="muted">점수 반영을 누른 다음 다음 판으로 넘어가요.</div>` + startBtn(mr + 1, !!r.applied || !has) : `<div class="sec-t" style="margin-top:6px">세 판 끝! 다시 하려면</div>` + startBtn(1, false)}
+      ${modeCard}`;
   }
   return `<div class="card"><div style="font-size:20px;font-weight:900">무궁화 꽃이 피었습니다</div>
-    <div class="muted" style="margin-top:4px">수동이면 사회자가 「초록불」 「빨간불!」 버튼을 직접 눌러요. 「무궁화 꽃이…」 외치면서 누르면 돼요. 자동이면 신호가 랜덤하게 바뀌어요.</div></div>
-    ${goalCard}${startBtn}`;
+    <div class="muted" style="margin-top:4px">수동이면 사회자가 「초록불」 「빨간불!」 버튼을 직접 눌러요. 「무궁화 꽃이…」 외치면서 누르면 돼요. 자동이면 신호가 랜덤하게 바뀌어요.</div>
+    <div class="muted" style="margin-top:8px"><b>세 판</b>: ${MUG_ROUNDS.map(rdLine).join(' → ')}. 판이 갈수록 멀어져서 신호를 더 여러 번 버텨야 해요.</div></div>
+    ${modeCard}${startBtn(1, true)}`;
 }
-function startMugung(){
+function startMugung(k){
+  const mr = Math.max(1, Math.min(MUG_ROUNDS.length, Number(k) || 1)), rd = MUG_ROUNDS[mr - 1];
   const alive = Object.keys(players);
   const startAt = now() + COUNTDOWN_MS;
-  setState(Object.assign({game:'mugung', phase:'live', round: newRound(), startAt, goal: mugGoal, alive}, mugManual ? {manual: true, light: 'green', lightAt: startAt} : {manual: false, sched: makeMugSched(startAt, 'green', startAt + 125000)}));
+  setState(Object.assign({game:'mugung', phase:'live', round: newRound(), startAt, goal: rd.goal, mr, mult: rd.mult, alive}, mugManual ? {manual: true, light: 'green', lightAt: startAt} : {manual: false, sched: makeMugSched(startAt, 'green', startAt + 125000)}));
 }
 async function finalizeMugung(){
   if (finalizing || ST.phase !== 'live') return; finalizing = true;
   try{
   const prog = (await get(R('play/mugung/' + ST.round))).val() || {};
   const rows = rankMugung(ST.alive || [], prog, ST.goal).map(r => ({pid:r.pid, name: playerName(players, r.pid), p:r.p, out:r.out, fin: r.fin!=null, rank: r.rank}));
-  await update(R('state'), {phase:'result', result:{kind:'mugung', rows, goal: ST.goal, applied:false}});
+  await update(R('state'), {phase:'result', result:{kind:'mugung', rows, goal: ST.goal, mr: ST.mr || 1, mult: ST.mult || 1, applied:false}});
   }catch(e){ finalizing = false; console.warn(e); }
 }
 
@@ -1891,12 +1892,12 @@ async function applyResult(){
   } else if (r.kind === 'mugung'){
     (r.rows||[]).forEach(x => {
       if (!x.rank || x.rank > 3) return;
-      const n = MUGUNG_POINTS[x.rank - 1];
+      const n = MUGUNG_POINTS[x.rank - 1] * (Number(r.mult) || 1);
       add('scores/player/' + x.pid, n);
       const t = players[x.pid] && Number(players[x.pid].team);
       if (t) add('scores/team/' + t, n);
     });
-    text = '무궁화 1~3등';
+    text = '무궁화 ' + (r.mr || 1) + '판 1~3등' + (Number(r.mult) > 1 ? ' (점수 ' + r.mult + '배)' : '');
   } else if (r.kind === 'piano' || r.kind === 'bomb'){
     asList(r.rows).forEach(x => {
       const ok = r.kind === 'piano' ? (x.fin != null || x.pos > 0) : x.mods > 0;

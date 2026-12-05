@@ -253,6 +253,8 @@ function judgeNunchi(alive, presses, windowMs){
 }
 
 // ── 무궁화 순위: 골인 순 → 생존자 진행도 순 → 탈락자
+// 무궁화 세 판: 판이 갈수록 골인까지 멀어지고(신호 턴이 늘어남), 마지막 판은 점수 2배
+const MUG_ROUNDS = [{goal: 30, mult: 1}, {goal: 50, mult: 1}, {goal: 80, mult: 2}];
 function rankMugung(alive, prog, goal){
   const rows = alive.map(pid=>{
     const d = (prog||{})[pid] || {};
@@ -999,19 +1001,16 @@ const TQ_SECS = {telep: 20, numq: 40, order: 60};
 const CLUE_STEP = 8000, CLUE_TAIL = 12000;
 const TELEP_PRESETS = ['회식 메뉴 하면?', '여름 휴가지 하면?', '라면에 넣는 것 하나만?', '겨울 간식 하면?', '빨간색 하면 떠오르는 것?', '우리나라 대표 산은?',
   '노동조합 하면 떠오르는 단어?', '전기 하면 떠오르는 단어?', '치킨은 무슨 맛?', '워크숍 하면 떠오르는 것?', '한국 대표 음식 하나만?', '월요일 아침 하면 떠오르는 것?'];
+// 순서 맞히기와 답이 겹치는 네 문제(창립 연도·창립 인원·첫 직선 지지율·지회 수)는 뺐고, 순서 문제의 연도가 드러나지 않게 문구에서 연도를 뺌
 const NUMQ_PRESETS = [
-  {q: '우리 조합이 창립된 해는?', ans: 1946, unit: '년'},
-  {q: '창립 때 모인 인원은 약 몇 명?', ans: 30, unit: '명'},
   {q: '김주영 위원장이 조직을 이끈 햇수는?', ans: 12, unit: '년'},
   {q: '올해 3월 위원장 선거 지지율은?', ans: 78.02, unit: '%'},
-  {q: '1961년 재결성 첫해 조합원 수는?', ans: 7997, unit: '명'},
-  {q: '1961년 재결성 때 조합비는 1인당 몇 환?', ans: 500, unit: '환'},
-  {q: '2000년 첫 직선 위원장 선거 지지율은?', ans: 83, unit: '%'},
-  {q: '2001년 발전 분할로 갈라진 동료는 약 몇 명?', ans: 14000, unit: '명'},
+  {q: '전기 3사 통합으로 재결성한 첫해 조합원 수는?', ans: 7997, unit: '명'},
+  {q: '재결성 때 조합비는 1인당 몇 환?', ans: 500, unit: '환'},
+  {q: '발전 분할로 갈라진 동료는 약 몇 명?', ans: 14000, unit: '명'},
   {q: '재정자립기금 적립부터 웨이브제주 개관까지 몇 년?', ans: 48, unit: '년'},
   {q: '해방 직후 경전종업원조합이 받아낸 생활보장급은 몇 만 원?', ans: 450, unit: '만 원'},
   {q: '청평 호명호반 순직사원 위령탑의 높이는?', ans: 21, unit: 'm'},
-  {q: '2026년 3월 말 기준 지회는 몇 개?', ans: 290, unit: '개'},
   {q: '덕유산 향적봉의 높이는?', ans: 1614, unit: 'm'},
   {q: '피아노 건반은 모두 몇 개?', ans: 88, unit: '개'},
   {q: '1년은 몇 시간? (365일 기준)', ans: 8760, unit: '시간'},
@@ -1690,7 +1689,7 @@ const RULES = {
   tug5: ['모든 팀이 동시에 ' + TUG5_SECONDS + '초 동안 버튼을 연타해요 · 많이 당긴 팀이 이겨요', '세 판을 다르게: 기본 → 릴레이(4초씩 차례로 한 명만) → 깜깜이(줄이 안 보임)', '판마다 1등부터 점수 · 세 판 합계로 순위'],
   tug: ['두 팀이 10초 동안 버튼을 연타해요', '팀 평균 연타수가 높은 쪽으로 줄이 끌려가요', '안 뛰는 팀은 관전하면서 응원!'],
   nunchi: ['1부터 차례로, 남이 안 누를 것 같을 때 「지금!」', '0.3초 안에 같이 누르면 둘 다 탈락', '마지막까지 못 누른 한 명도 탈락'],
-  mugung: ['초록불일 때 버튼을 연타해서 앞으로', '빨간불에 누르면 바로 탈락', '먼저 골인한 순서대로 1·2·3등'],
+  mugung: ['세 판 해요 · 판이 갈수록 골인이 멀어지고 마지막 판은 점수 2배', '초록불일 때 버튼을 연타해서 앞으로', '빨간불에 누르면 바로 탈락', '먼저 골인한 순서대로 1·2·3등'],
   bal: ['둘 중 하나를 22번 골라요 (1분)', '정답 없어요 · 고민 말고 끌리는 쪽으로', '사회자가 팀 발표를 누르면 답이 많이 겹치는 사람끼리 팀이 돼요'],
   ennea: ['문장 18개에 나랑 얼마나 비슷한지 골라요 (2분)', '9가지 유형 중 내 유형이 나와요 · 재미로 보는 간이 테스트', '사회자가 팀 발표를 누르면 성향을 섞어서 팀이 정해져요'],
   piano: ['팀원마다 색 버튼이 하나씩 생겨요', '화면 순서대로 자기 색 차례에 누르기', '한 번 틀리면 처음부터 · 먼저 끝낸 팀이 1등'],
@@ -1848,7 +1847,7 @@ function mugungView(){
     <div class="muted center">빨간불에 눌렀어요. 남은 사람들 구경해요</div></div><div class="card" id="mBoard"></div>`;
   if (L.fin) return `<div class="grow" style="flex:0;padding:24px 0"><div style="font-size:64px;font-weight:900;line-height:1">골인!</div>
     <div id="mRank" style="font-size:26px;font-weight:900"></div></div><div class="card" id="mBoard"></div>`;
-  return `<div><div class="gl"><span>내 위치</span><span id="mPct">0 / ${ST.goal}</span></div><div class="bar"><div id="mFill" style="width:0%"></div></div></div>
+  return `${ST.mr ? `<div class="center" style="font-weight:900">${ST.mr} / ${MUG_ROUNDS.length}판 · 골인 ${ST.goal}번${Number(ST.mult) > 1 ? ' · <span style="color:var(--accent)">점수 ' + ST.mult + '배!</span>' : ''}</div>` : ''}<div><div class="gl"><span>내 위치</span><span id="mPct">0 / ${ST.goal}</span></div><div class="bar"><div id="mFill" style="width:0%"></div></div></div>
     <div class="grow">
       <div id="mSign" style="font-size:42px;font-weight:900;text-align:center;line-height:1.2"></div>
       <button class="tap" id="mBtn">연타!</button>

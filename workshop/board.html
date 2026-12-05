@@ -188,6 +188,8 @@ function judgeNunchi(alive, presses, windowMs){
 }
 
 // ── 무궁화 순위: 골인 순 → 생존자 진행도 순 → 탈락자
+// 무궁화 세 판: 판이 갈수록 골인까지 멀어지고(신호 턴이 늘어남), 마지막 판은 점수 2배
+const MUG_ROUNDS = [{goal: 30, mult: 1}, {goal: 50, mult: 1}, {goal: 80, mult: 2}];
 function rankMugung(alive, prog, goal){
   const rows = alive.map(pid=>{
     const d = (prog||{})[pid] || {};
@@ -934,19 +936,16 @@ const TQ_SECS = {telep: 20, numq: 40, order: 60};
 const CLUE_STEP = 8000, CLUE_TAIL = 12000;
 const TELEP_PRESETS = ['회식 메뉴 하면?', '여름 휴가지 하면?', '라면에 넣는 것 하나만?', '겨울 간식 하면?', '빨간색 하면 떠오르는 것?', '우리나라 대표 산은?',
   '노동조합 하면 떠오르는 단어?', '전기 하면 떠오르는 단어?', '치킨은 무슨 맛?', '워크숍 하면 떠오르는 것?', '한국 대표 음식 하나만?', '월요일 아침 하면 떠오르는 것?'];
+// 순서 맞히기와 답이 겹치는 네 문제(창립 연도·창립 인원·첫 직선 지지율·지회 수)는 뺐고, 순서 문제의 연도가 드러나지 않게 문구에서 연도를 뺌
 const NUMQ_PRESETS = [
-  {q: '우리 조합이 창립된 해는?', ans: 1946, unit: '년'},
-  {q: '창립 때 모인 인원은 약 몇 명?', ans: 30, unit: '명'},
   {q: '김주영 위원장이 조직을 이끈 햇수는?', ans: 12, unit: '년'},
   {q: '올해 3월 위원장 선거 지지율은?', ans: 78.02, unit: '%'},
-  {q: '1961년 재결성 첫해 조합원 수는?', ans: 7997, unit: '명'},
-  {q: '1961년 재결성 때 조합비는 1인당 몇 환?', ans: 500, unit: '환'},
-  {q: '2000년 첫 직선 위원장 선거 지지율은?', ans: 83, unit: '%'},
-  {q: '2001년 발전 분할로 갈라진 동료는 약 몇 명?', ans: 14000, unit: '명'},
+  {q: '전기 3사 통합으로 재결성한 첫해 조합원 수는?', ans: 7997, unit: '명'},
+  {q: '재결성 때 조합비는 1인당 몇 환?', ans: 500, unit: '환'},
+  {q: '발전 분할로 갈라진 동료는 약 몇 명?', ans: 14000, unit: '명'},
   {q: '재정자립기금 적립부터 웨이브제주 개관까지 몇 년?', ans: 48, unit: '년'},
   {q: '해방 직후 경전종업원조합이 받아낸 생활보장급은 몇 만 원?', ans: 450, unit: '만 원'},
   {q: '청평 호명호반 순직사원 위령탑의 높이는?', ans: 21, unit: 'm'},
-  {q: '2026년 3월 말 기준 지회는 몇 개?', ans: 290, unit: '개'},
   {q: '덕유산 향적봉의 높이는?', ans: 1614, unit: 'm'},
   {q: '피아노 건반은 모두 몇 개?', ans: 88, unit: '개'},
   {q: '1년은 몇 시간? (365일 기준)', ans: 8760, unit: '시간'},
@@ -1358,7 +1357,7 @@ function build(){
   if (g === 'nunchi') return `<div style="display:flex;gap:3vw;align-items:center;height:100%">
     <div style="width:30%;text-align:center"><div class="sub">다음 숫자</div><div class="huge" id="bNext" style="color:var(--gold)">1</div><div class="sub" id="bLeft"></div></div>
     <div class="list" id="bList" style="flex:1"></div></div>`;
-  if (g === 'mugung') return `<div class="huge" id="bSign" style="font-size:12vh">준비</div><div class="list" id="bList"></div>`;
+  if (g === 'mugung') return `${ST.mr ? `<div style="font-size:3vh;font-weight:900">${ST.mr} / ${MUG_ROUNDS.length}판 · 골인 ${ST.goal}번${Number(ST.mult) > 1 ? ' · <span style="color:var(--accent)">점수 ' + ST.mult + '배!</span>' : ''}</div>` : ''}<div class="huge" id="bSign" style="font-size:12vh">준비</div><div class="list" id="bList"></div>`;
   if (g === 'bal') return `<div style="font-size:5vh;font-weight:900">각자 폰으로 둘 중 하나 고르는 중</div><div class="huge" id="bBalN" style="font-size:11vh;color:var(--gold)">0</div><div class="sub" style="text-align:center">명 완료 · 끝나면 답이 겹치는 사람끼리 팀이 돼요</div><div class="list" id="bList"></div>`;
   if (g === 'ennea') return `<div style="font-size:5vh;font-weight:900">각자 폰으로 성향 테스트 중</div><div class="huge" id="bEnN" style="font-size:11vh;color:var(--gold)">0</div><div class="sub" style="text-align:center">명 완료 · 끝나면 사회자가 팀을 발표해요</div><div class="list" id="bList" style="font-size:2vh"></div>`;
   if (g === 'piano' || g === 'bomb') return `<div class="huge" id="bClock" style="font-size:10vh">준비</div><div id="bTeamsLive"></div>`;
