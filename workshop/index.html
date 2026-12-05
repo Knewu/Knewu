@@ -149,8 +149,8 @@ const MUGUNG_GRACE = 250;    // 빨간불 받은 직후 봐주는 시간(ms)
 const TUG_SECONDS = 10;
 const COUNTDOWN_MS = 3500;
 const GAME_TITLES = {lobby:'대기', room:'랜덤 숙소 배정', tug:'폰 줄다리기', nunchi:'눈치게임', mugung:'무궁화 꽃이 피었습니다',
-  ennea:'에니어그램 팀 짜기', bal:'밸런스 팀 짜기', piano:'인간 피아노', draw:'릴레이 캐치마인드', bomb:'폭탄 해체', t10:'10초 맞히기', minor:'소수파 생존', chicken:'풍선 불기', telep:'텔레파시', order:'순서 맞히기', numq:'숫자 감 잡기', clue:'단서 추리', invest:'타임머신 투자'};
-const PLAY_GAMES = ['bal','ennea','tug','nunchi','mugung','piano','draw','bomb','t10','minor','chicken','telep','order','numq','clue','invest'];
+  ennea:'에니어그램 팀 짜기', bal:'밸런스 팀 짜기', piano:'인간 피아노', draw:'릴레이 캐치마인드', bomb:'폭탄 해체', t10:'10초 맞히기', minor:'소수파 생존', chicken:'풍선 불기', telep:'텔레파시', order:'순서 맞히기', ox:'노동법 O/X', numq:'숫자 감 잡기', clue:'단서 추리', invest:'타임머신 투자'};
+const PLAY_GAMES = ['bal','ennea','tug','nunchi','mugung','piano','draw','bomb','t10','minor','chicken','telep','order','numq','clue','invest','ox'];
 
 function esc(t){ return String(t==null?'':t).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
 function teamName(cfg, t){ return (cfg && cfg.teamNames && cfg.teamNames[t]) || DEFAULT_TEAM_NAMES[t] || '미배정'; }
@@ -1200,6 +1200,84 @@ function balTeamInfo(strs){
 }
 function balChips(list, max){ const a = list.slice(0, max || 99); return a.map(x => `<span style="display:inline-block;border:1px solid var(--line);border-radius:999px;padding:.25em .7em;margin:.15em .2em .15em 0;font-weight:700">${esc(x)}</span>`).join('') + (list.length > a.length ? ` <span class="muted">외 ${list.length - a.length}개</span>` : ''); }
 
+
+// ── 노동법 O/X: 실제 판결 9건. 문제를 한꺼번에 주고 팀이 오가며 고른 뒤, 마감하면 한 문제씩 공개
+// rd 1 = 징계(O: 법원이 징계를 인정), rd 2 = 산재(O: 산재로 인정). 내용은 사회자가 준 문서 그대로
+const OX_ROUNDS = {1: {name: '이 징계, 법원이 인정했을까?', o: '징계 정당', x: '징계 부당'}, 2: {name: '이거 산재일까?', o: '산재 맞다', x: '산재 아니다'}};
+const OX_SECS = 70;   // 문제당 시간
+const OX_ITEMS = [
+  {id: 'a1', rd: 1, t: '새벽에 회사에서 잔 직원들',
+    bg: '인화성·폭발성 물질을 탱크에 보관하는 화학공장이다. 직원들은 입사 때 "허가 없이 직장 내 음주를 하지 않겠다"는 안전서약서를 썼다. 직원 세 명이 전날 저녁부터 새벽까지 술을 마시고 집에 가지 않은 채 새벽 4~5시에 회사 탈의실에 들어가 잤다. 탈의실은 위험물 탱크에서 약 20m 거리다. 그날 오전은 1년에 한 번 있는 설비 정비기간이어서 직접 설비를 분해하고 세척해야 했고, 이들은 술이 덜 깬 채 작업했다. 사고는 없었다.',
+    s: [['회사', '안전수칙 위반이다. 감봉 1개월.'], ['직원', '사고도 없었는데 과하다.']], ans: 'o', out: '감봉 1개월 정당',
+    why: '큰 사고로 이어질 수 있는 사업장에서는 안전 규율이 엄격히 지켜져야 하고, 사고가 실제로 났는지와 상관없이 위험을 만든 것 자체가 징계 대상이라고 봤다.', flip: '2심은 과하다고 봤지만 대법원이 뒤집었다.', cite: '대법원 2014. 6. 26. 선고 2014두35799'},
+  {id: 'a2', rd: 1, t: '턱수염 기른 기장',
+    bg: '항공사 용모규정에 "남자 직원은 수염을 길러서는 안 된다"고 적혀 있다. 다만 외국인 직원의 콧수염은 허용한다. 20년 가까이 근무한 기장이 턱수염을 길렀고 면도 지시도 따르지 않았다.',
+    s: [['회사', '고객 신뢰와 운항 안전을 위한 규정이고, 지시까지 어겼다. 감봉 1개월.'], ['기장', '수염은 개인의 자유이고 업무와 무관하다.']], ans: 'x', out: '감봉 1개월 위법',
+    why: '수염을 전면 금지한 규정 자체가 무효라고 봤다. 기장은 승객을 직접 응대하는 자리가 아니고, 외국인에게는 허용하면서 안전을 이유로 드는 것은 근거가 없다고 했다. 수염을 지키려면 퇴사 외에 방법이 없다는 점도 이유로 들었다.', flip: '', cite: '대법원 2018. 9. 13. 선고 2017두62549'},
+  {id: 'a3', rd: 1, t: '한마디 한 수간호사',
+    bg: '병실 배정은 원무팀 업무인데, 병동 수간호사들이 배정에 이의를 제기하는 일이 잦았다. 그래서 "원무팀 배정을 거부하지 말라"는 지시가 내려와 있었다. 어느 날 고열이 난 10개월 아기의 엄마가 1인실을 원했다. 소아과 병동에는 1인실이 없어 원무팀은 별다른 설명 없이 내과 병동 1인실을 배정했다. 그 층에는 볼거리 환자들이 격리 입원 중이었다. 수간호사가 엄마에게 "이 병동은 볼거리 환자가 많은데 괜찮겠어요?"라고 말했고, 엄마는 소아과 2인실로 바꿨다.',
+    s: [['병원', '배정을 돌려서 거부한 것이고 지시 위반이다. 견책.'], ['수간호사', '보호자가 알아야 할 사실을 알렸을 뿐이다.']], ans: 'x', out: '견책 취소',
+    why: '원무팀이 했어야 할 설명을 수간호사가 대신 한 것이고, 지시도 어떤 경우든 문제를 제기하지 말라는 뜻은 아니라고 봤다.', flip: '1심은 병원의 손을 들었지만 2심이 뒤집었다.', cite: '서울고법 2014. 7. 15. 선고 2013누25193 (확정)',
+    note: '공무원 징계 사건이다. 국립병원 소속 간호사에 대한 국가공무원법상 견책이며, 근로기준법 사건이 아니다.'},
+  {id: 'a4', rd: 1, t: '녹음기를 든 과장',
+    bg: '과장이 승진에서 떨어지자 상사들에게 "진급시켜 주지 않으면 사장에게 투서하겠다"고 압박했고, 대기발령을 받았다. 그 뒤 회사에서 부당한 대우를 받자 증거를 남기려고 열 달 넘게 동료·상사와의 대화를 몰래 녹음했다. 많은 날은 테이프 3개 분량이었다. 디스켓이 없어지자 찾아보지도 않고 경찰을 불러 상사를 도둑으로 지목했고, 서랍을 던질 듯 위협했다.',
+    s: [['회사', '직장 질서를 무너뜨렸다. 해고.'], ['과장', '부당 대우에 맞서 증거를 모은 것이다.']], ans: 'o', out: '해고 정당',
+    why: '증거 확보라는 동기를 감안해도, 그 기간과 횟수라면 항의를 넘어 스스로 신뢰관계를 깬 것이라고 판단했다.', flip: '2심은 해고가 과하다고 봤지만 대법원이 뒤집었다.', cite: '대법원 2011. 3. 24. 선고 2010다21962'},
+  {id: 'b1', rd: 2, t: '대의원대회에 간 노조 간부',
+    bg: '공장 생산직이면서 노조 지부 상무집행위원을 맡은 직원이다. 전임자는 아니다. 단체협약은 대의원대회와 상무집행위원회를 근무시간으로 인정한다. 지부장이 회사에 참석자 명단을 보내 공가를 요청했고, 회사는 유급공가로 처리하고 공장 복지동 대회의실을 내주었다. 회의 안건은 단체교섭 관련 보고와 교섭위원 선출이었다. 이 직원은 회의 자료를 가지러 계단을 내려가다 발을 헛디뎌 무릎 십자인대가 파열됐다.',
+    s: [['근로복지공단', '노조 회의는 회사 업무가 아니다. 더구나 전임자도 아니다.'], ['직원', '회사가 승인한 공가 중에 회사 시설에서 다쳤다.']], ans: 'o', out: '산재 인정',
+    why: '회사의 승낙을 받아 하는 통상적인 조합활동은 회사의 노무관리 업무와 밀접해 회사 업무로 볼 수 있고, 이 법리는 전임자가 아닌 간부에게도 적용된다고 했다. 다만 상급단체 관련 활동, 불법적인 조합활동, 쟁의 단계에 들어간 뒤의 활동은 제외된다.', flip: '2심은 인정하지 않았지만 대법원이 뒤집었다.', cite: '대법원 2014. 5. 29. 선고 2014두35232',
+    note: '조합활동이 모두 산재로 인정되는 것은 아니다. 상급단체 관련 활동, 불법적인 조합활동, 쟁의 단계에 들어간 뒤의 활동은 판결이 제외한다고 밝혔다. 다음 문제(점심시간 축구)와 짝이다.'},
+  {id: 'b2', rd: 2, t: '점심시간 대의원 축구',
+    bg: '중공업 회사의 기능직 직원이 점심시간(12:30~13:30)에 사내 축구장에서 노조 대의원끼리 친선 축구를 했다. 날아오는 공을 잡으려고 뛰어올랐다가 착지하면서 허리가 젖혀져 추간판탈출증을 입었다.',
+    s: [['직원', '회사 안에서, 회사 축구장에서 다쳤다.'], ['근로복지공단', '쉬는 시간에 자유롭게 한 운동이다.']], ans: 'x', out: '산재 불인정',
+    why: '휴게시간은 근로자가 자유롭게 쓰는 시간이라 원칙적으로 회사의 지배·관리 아래 있지 않다. 이 경기는 회사나 회사가 지원하는 동호회가 주최한 공식 행사가 아니었고, 참가가 강제되지 않았으며, 축구장 시설에도 하자가 없었다.', flip: '', cite: '대법원 1996. 8. 23. 선고 95누14633',
+    note: '1996년 판결이다. 결론은 분명하지만 오래된 사건이라는 점을 알고 사용한다.'},
+  {id: 'b3', rd: 2, t: '회식 뒤 귀갓길 교통사고',
+    bg: '건설회사 아파트 공사현장의 안전관리팀장이다. 본사 임원들이 오는 품평회를 두 달간 준비했고 안전관리를 총괄했다. 행사 당일 오전에 품평회를 마친 뒤 저녁에 회사 문화행사(볼링), 1차 회식(현장 직원 23명 전원), 2차 노래방(9명)이 이어졌다. 비용은 모두 법인카드로 결제했다. 회사는 행사 날에는 대중교통을 이용하라고 권고해 왔다. 팀장은 밤 11시쯤 평소처럼 전철을 타고 내려 버스정류장으로 가다가 왕복 11차선 도로의 횡단보도에서 차에 치여 숨졌다.',
+    s: [['근로복지공단', '회식이 끝난 뒤 퇴근길에 난 개인 사고다.'], ['유족', '회사 행사와 회사가 마련한 회식의 연장이다.']], ans: 'o', out: '산재 인정',
+    why: '자신이 안전을 총괄한 회사의 중요 행사를 마치고, 같은 날 회사가 마련한 회식에서 술을 마신 뒤 퇴근하다 난 사고이므로 회사의 지배·관리 아래 발생한 재해로 볼 수 있다고 했다.', flip: '2심은 인정하지 않았지만 대법원이 뒤집었다.', cite: '대법원 2020. 3. 26. 선고 2018두35391', note: '다음 문제(노래방 창문 추락)와 짝이다.'},
+  {id: 'b4', rd: 2, t: '노래방 창문 추락',
+    bg: '상담원이 팀 회식에 참석했다. 1차는 식당에서 30명이, 2차는 옆 건물 4층 노래방에서 12명이 함께했다. 이 직원은 1차에서 이미 만취했다. 노래방에서 화장실을 찾다가 비상구 문을 열고 들어갔고, 그 안쪽의 큰 창문을 화장실 문으로 착각해 발판을 밟고 올라가 창을 열고 나갔다가 건물 밖으로 떨어져 골반 등이 골절됐다. 팀 책임자인 실장은 술잔을 돌리거나 술을 권하지 않았고 본인은 맥주 한 잔 정도만 마셨다. 직원이 돌아오지 않자 다른 직원에게 찾아보라고도 했다.',
+    s: [['직원', '회사가 주최한 회식 자리에서 일어난 사고다.'], ['근로복지공단', '스스로 과음해서 난 사고다.']], ans: 'x', out: '산재 불인정',
+    why: '회사 주최 회식이더라도 강요 없이 스스로 다른 사람들보다 훨씬 많이 마셨고, 창문 밖으로 떨어지는 사고는 회식에 통상 따르는 위험으로 보기 어렵다고 했다.', flip: '2심은 산재로 봤지만 대법원이 뒤집었다.', cite: '대법원 2015. 11. 12. 선고 2013두25276'},
+  {id: 'b5', rd: 2, t: '야식비 다툼',
+    bg: '공장 생산팀의 반장과, 같은 조에서 총무를 맡은 후배가 야간근무 중이었다. 회사가 준 야식비를 어떻게 쓸지를 두고 의견이 갈렸다. 반장은 관행대로 전부 단체 회식비로 쓰자고 했고, 후배는 회식에 빠지는 사람에게는 나눠 줘야 한다고 했다. 후배가 "나눠 주지 않으면 갈취나 마찬가지"라고 하자 반장이 격분해 먼저 얼굴을 때렸고 몸싸움이 벌어졌다. 동료들이 말렸지만 반장은 대걸레 막대기를 들고 다시 덤볐다. 그러다 갑자기 기력을 잃고 쓰러져 두 시간쯤 뒤 급성 심장사로 숨졌다. 평소 심장질환이 있었다.',
+    s: [['근로복지공단', '먼저 때린 쪽이고 사적인 화풀이다. 본인의 범죄행위가 원인이다.'], ['유족', '업무 문제로 근무 중에 벌어진 다툼이다.']], ans: 'o', out: '산재 인정',
+    why: '다툼의 원인이 야식비 사용이라는 업무 처리 방식이었고, 근무 중 회사 안에서 일어났으며, 둘 사이에 사적인 원한도 없었다. 후배의 발언도 업무상 의견을 범죄에 빗댄 모욕적인 말이었다. 그래서 직장 내 인간관계에 내재한 위험이 현실화된 것으로 봤다. 범죄행위를 이유로 산재에서 제외하는 것은 그 행위가 사망의 직접 원인일 때에 한한다고도 했다.', flip: '2심은 인정하지 않았지만 대법원이 뒤집었다.', cite: '대법원 2017. 4. 27. 선고 2016두55919'}
+];
+function oxItem(id){ return OX_ITEMS.find(x => x.id === id); }
+function oxSet(mode){ return OX_ITEMS.filter(x => mode === 'r1' ? x.rd === 1 : mode === 'r2' ? x.rd === 2 : true).map(x => x.id); }
+function oxLabel(it, v){ const r = OX_ROUNDS[it.rd]; return v === 'o' ? 'O · ' + r.o : v === 'x' ? 'X · ' + r.x : '안 고름'; }
+function oxPick(a, id){ const v = (a || {})[id]; return v === 'o' || v === 'x' ? v : ''; }
+// 맞힌 문제 하나당 1점
+function judgeOx(teamIds, play, ids){
+  const out = {};
+  teamIds.forEach(t => { const src = (play || {})['t' + t] || {}, a = {}; let pts = 0, n = 0;
+    ids.forEach(id => { const v = oxPick(src, id); if (v){ a[id] = v; n++; if (v === oxItem(id).ans) pts++; } });
+    out[t] = {a, n, pts}; });
+  return out;
+}
+function oxScoreUpTo(res, ids, k){ let s = 0; for (let i = 0; i < k; i++) if (oxPick((res || {}).a, ids[i]) === oxItem(ids[i]).ans) s++; return s; }
+function oxCaseHtml(it, opt){
+  opt = opt || {};
+  return `<div style="font-weight:900;font-size:${opt.big ? '1.5em' : '1.15em'}">${esc(it.t)}</div>
+    <div style="margin-top:.5em;line-height:1.6">${esc(it.bg)}</div>
+    <div style="margin-top:.6em">${it.s.map(x => `<div style="margin-top:.25em"><b>${esc(x[0])}</b>: ${esc(x[1])}</div>`).join('')}</div>`;
+}
+// 공개 화면: 정답·이유·팀별 O/X
+function oxRevealHtml(v, k, cfg, myT, opt){
+  opt = opt || {};
+  const ids = asList(v.ids), it = oxItem(ids[k]), res = v.res || {}, teams = Object.keys(res).map(Number).sort((a, b) => a - b);
+  const mine = myT ? oxPick((res[myT] || {}).a, it.id) : '';
+  return `<div class="card center"><div class="muted">${k + 1} / ${ids.length} · ${esc(it.t)}</div>
+      <div style="font-size:${opt.big ? '2.6em' : '34px'};font-weight:900;color:var(--accent);margin:.15em 0">${it.ans === 'o' ? 'O' : 'X'} <span style="font-size:.55em">${esc(it.out)}</span></div>
+      ${myT ? `<div style="font-weight:900">${mine ? (mine === it.ans ? '⭕ 우리 팀 정답!' : '❌ 우리 팀은 ' + esc(oxLabel(it, mine))) : '우리 팀은 안 골랐어요'}</div>` : ''}</div>
+    <div class="card"><div style="line-height:1.6">${esc(it.why)}</div>${it.flip ? `<div style="margin-top:.5em;font-weight:700">${esc(it.flip)}</div>` : ''}<div class="muted" style="margin-top:.5em">${esc(it.cite)}</div></div>
+    <div class="card">${teams.map(t => { const a = oxPick(res[t].a, it.id); return `<div class="row"><span class="dot" style="background:${teamColor(t)}"></span><span style="flex:1;font-weight:700">${esc(teamName(cfg, t))}</span>
+      <span class="muted">${a ? (a === 'o' ? 'O' : 'X') : '안 고름'}</span><span style="width:2em;text-align:center">${a ? (a === it.ans ? '⭕' : '❌') : '➖'}</span><b style="width:3.2em;text-align:right">${oxScoreUpTo(res[t], ids, k + 1)}점</b></div>`; }).join('')}</div>`;
+}
+
 const R = p => ref(db, ROOT + '/' + p);
 const $ = id => document.getElementById(id);
 
@@ -1328,6 +1406,7 @@ function screenKeyNow(){
   if (g === 'bomb') return ['bomb', r, myTeam(), bombRole(), teamMembers(players, myTeam()).join(',')].join('|');
   if (g === 't10') return ['t10', r, inAlive()].join('|');
   if (TQ_GAMES.includes(g)){ const q = ST.q, t = myTeam(); return ['tq', g, r, q ? q.n : 0, !!(q && q.closed), t, !!(q && g === 'clue' && ((play||{})['q' + q.n]||{})['t' + t])].join('|'); }
+  if (g === 'ox'){ const v = ST.ox || {}; return ['ox', r, v.step, v.rv, myTeam()].join('|'); }
   if (g === 'invest'){ const v = ST.inv || {}; return ['inv', r, v.r, v.step, myTeam(), JSON.stringify((v.cash||{})[myTeam()]||0)].join('|'); }
   if (g === 'minor') return ['minor', r, inAlive(), (ST.q||{}).n, !!(ST.q||{}).closed].join('|');
   if (g === 'chicken') return ['chicken', r, inAlive(), (ST.ck || {}).done ? 1 : 0].join('|');
@@ -1356,6 +1435,7 @@ function buildScreen(){
   if (g === 't10') return t10View();
   if (TQ_GAMES.includes(g)) return tqView();
   if (g === 'invest') return investView();
+  if (g === 'ox') return oxView();
   if (g === 'minor') return minorView();
   if (g === 'chicken') return chickenView();
   return lobbyView();
@@ -1381,6 +1461,7 @@ function bindScreen(){
   if (tb2) tb2.addEventListener('pointerdown', onT10Press, {passive:false});
   if (TQ_GAMES.includes(ST.game)) bindTq();
   if (ST.game === 'invest') bindInvest();
+  if (ST.game === 'ox') bindOx();
   if (ST.game === 'minor') bindMinor();
   if (ST.game === 'ennea') bindEnnea();
   if (ST.game === 'bal') bindBal();
@@ -1534,6 +1615,7 @@ function lobbyView(){
 const RULES = {
   invest: ['1980년 말로 돌아가요 · 팀마다 2,200만 원(은마아파트 34평 한 채 값)으로 시작', '아파트·주식·금·예금에 나눠 넣으면 10년 뒤 결과로 돈이 불어나요', '5번 반복해서 지금(2026년) 제일 부자인 팀이 승리 · 팀원 누구나 금액을 고칠 수 있어요'],
   telep: ['질문이 뜨면 각자 답을 써요 · 상의 금지!', '같은 답을 쓴 팀원이 많을수록 점수', '20초 안에 제출 · 마감 전까지 고칠 수 있어요'],
+  ox: ['실제 판결이 문제로 한꺼번에 나와요. 법원은 어떻게 봤을까요?', '팀끼리 상의해서 문제마다 O / X · 앞뒤로 오가며 바꿀 수 있어요', '마감하면 한 문제씩 정답 공개 · 맞힌 문제 하나에 1점'],
   order: ['항목 5개를 팀끼리 상의해서 순서대로 줄 세워요', '▲▼로 옮기면 팀원 화면에도 바로 바뀌어요 · 팀에서 아무나', '제자리에 놓은 항목 하나당 1점 · 60초'],
   numq: ['숫자 문제가 나와요 · 팀끼리 상의하세요', '팀에서 아무나 한 명이 팀 답을 입력 (고칠 수 있어요)', '정답에 가장 가까운 팀부터 3·2·1점'],
   clue: ['단서가 8초마다 하나씩 열려요 · 팀끼리 상의하세요', '빨리 맞힐수록 큰 점수 (첫 단서 5점 → 마지막 1점)', '답은 팀당 딱 한 번! 틀리면 0점'],
@@ -1560,7 +1642,7 @@ function introView(){
   return `<div class="center" style="padding:14px 0 4px"><div class="muted">곧 시작</div>
     <div style="font-size:30px;font-weight:900;margin-top:4px">${esc(GAME_TITLES[g]||'')}</div></div>
     <div class="card"><div class="sec-t">규칙</div>${rules}</div>${teamLine}
-    <div class="muted center" style="margin-top:auto">${g === 'ennea' || g === 'bal' || g === 'minor' || g === 'room' || g === 'invest' || TQ_GAMES.includes(g) ? '사회자가 시작하면 바로 화면이 바뀌어요' : '사회자가 시작하면 3초 카운트다운 뒤에 바로 시작돼요'}</div>`;
+    <div class="muted center" style="margin-top:auto">${g === 'ennea' || g === 'bal' || g === 'minor' || g === 'room' || g === 'invest' || g === 'ox' || TQ_GAMES.includes(g) ? '사회자가 시작하면 바로 화면이 바뀌어요' : '사회자가 시작하면 3초 카운트다운 뒤에 바로 시작돼요'}</div>`;
 }
 
 // ── 줄다리기
@@ -1784,6 +1866,58 @@ function enneaResult(res){
     <div class="card"><div class="gl"><span class="gold">우리 팀 구성</span><span class="muted">${comp.map((n,c) => CENTER_NAMES[c] + ' ' + n).join(' · ')}</span></div>
     ${mem.map(p => { const x = types[p] || {}; return `<div class="row"><span style="flex:1;font-weight:700">${esc(playerName(players,p))}${p===PID?' (나)':''}</span>
       <span class="muted">${x.t ? x.t + '번 ' + ENNEA_TYPES[x.t].n + ' · ' + CENTER_NAMES[x.c] : '유형 없음'}</span></div>`; }).join('')}</div>`;
+}
+
+// ── 노동법 O/X
+function oxAns(){ const t = myTeam(); return (t && (play || {})['t' + t]) || {}; }
+function oxView(){
+  const v = ST.ox; if (!v) return `<div class="grow"><div class="big">곧 시작해요</div></div>`;
+  const ids = asList(v.ids), t = myTeam();
+  if (v.step === 'reveal'){
+    const k = Math.max(0, Math.min(ids.length - 1, (v.rv || 1) - 1));
+    return `<div class="gl"><span class="gold">정답 공개</span><span>${t ? '우리 팀 ' + oxScoreUpTo((v.res || {})[t], ids, k + 1) + '점' : ''}</span></div>` + oxRevealHtml(v, k, cfg, t) +
+      `<div class="muted center">사회자가 다음 문제를 넘겨요</div>`;
+  }
+  if (!L.ox || L.ox.r !== ST.round) L.ox = {r: ST.round, idx: 0};
+  return `<div class="gl"><span class="gold" id="oxHead"></span><span id="oxTime" style="font-weight:900"></span></div>
+    <div id="oxDots" style="display:flex;gap:6px;flex-wrap:wrap"></div>
+    <div class="card" id="oxCase" style="font-size:15px"></div>
+    ${t ? `<div style="display:grid;grid-template-columns:1fr 1fr;gap:10px"><button class="rate" data-ox="o" id="oxO" style="min-height:64px;font-size:19px;font-weight:900"></button><button class="rate" data-ox="x" id="oxX" style="min-height:64px;font-size:19px;font-weight:900"></button></div>` : '<div class="muted center">팀이 없어서 구경 중이에요</div>'}
+    <div class="muted center" id="oxMine" style="min-height:20px"></div>
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px"><button class="btn ghost" id="oxPrev">◀ 이전 문제</button><button class="btn ghost" id="oxNext">다음 문제 ▶</button></div>`;
+}
+function oxShow(){
+  const v = ST.ox; if (!v || !$('oxCase')) return;
+  const ids = asList(v.ids), i = Math.max(0, Math.min(ids.length - 1, L.ox.idx)), it = oxItem(ids[i]);
+  L.ox.idx = i;
+  $('oxHead').textContent = (i + 1) + ' / ' + ids.length + ' · ' + OX_ROUNDS[it.rd].name;
+  $('oxCase').innerHTML = oxCaseHtml(it); $('oxCase').dataset.id = it.id;
+  if ($('oxO')){ $('oxO').textContent = 'O · ' + OX_ROUNDS[it.rd].o; $('oxX').textContent = 'X · ' + OX_ROUNDS[it.rd].x; }
+  $('oxPrev').disabled = i === 0; $('oxNext').disabled = i === ids.length - 1;
+  tickOx();
+}
+function bindOx(){
+  const v = ST.ox; if (!v || v.step !== 'solve' || !$('oxCase')) return;
+  document.querySelectorAll('[data-ox]').forEach(b => b.onclick = () => {
+    const w = ST.ox, t = myTeam(); if (!w || w.step !== 'solve' || !t || now() > w.closeAt) return;
+    const id = asList(w.ids)[L.ox.idx]; if (!id) return;
+    set(R('play/ox/' + ST.round + '/t' + t + '/' + id), b.dataset.ox); b.blur();
+  });
+  $('oxPrev').onclick = () => { L.ox.idx--; oxShow(); window.scrollTo(0, 0); };
+  $('oxNext').onclick = () => { L.ox.idx++; oxShow(); window.scrollTo(0, 0); };
+  $('oxDots').onclick = e => { const b = e.target.closest('[data-oxi]'); if (b){ L.ox.idx = Number(b.dataset.oxi); oxShow(); } };
+  oxShow();
+}
+function tickOx(){
+  const v = ST.ox; if (!v || v.step !== 'solve' || !$('oxCase')) return;
+  const ids = asList(v.ids), a = oxAns(), left = v.closeAt - now(), over = left <= 0, id = ids[L.ox.idx], cur = oxPick(a, id);
+  const s = Math.max(0, Math.ceil(left / 1000)), tx = over ? '마감' : Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0');
+  if ($('oxTime').textContent !== tx) $('oxTime').textContent = tx;
+  const dots = ids.map((x, i) => { const p = oxPick(a, x); return `<button data-oxi="${i}" style="width:34px;height:34px;border-radius:50%;font-weight:900;border:2px solid ${i === L.ox.idx ? 'var(--accent)' : 'var(--line)'};background:${p ? 'var(--gold)' : 'var(--panel)'};color:${p ? '#fff' : 'var(--sub)'}">${p ? (p === 'o' ? 'O' : 'X') : i + 1}</button>`; }).join('');
+  if ($('oxDots').dataset.h !== dots){ $('oxDots').dataset.h = dots; $('oxDots').innerHTML = dots; }
+  if ($('oxO')){ $('oxO').classList.toggle('on', cur === 'o'); $('oxX').classList.toggle('on', cur === 'x'); $('oxO').disabled = $('oxX').disabled = over; }
+  const n = ids.filter(x => oxPick(a, x)).length, m = over ? '마감됐어요. 곧 정답을 공개해요' : (myTeam() ? '우리 팀 ' + n + ' / ' + ids.length + ' 고름 · 팀원 누가 눌러도 같이 바뀌어요' : '');
+  if ($('oxMine').textContent !== m) $('oxMine').textContent = m;
 }
 
 // ── 밸런스 팀 짜기
@@ -2408,6 +2542,7 @@ function tick(){
   else if (ST.game === 't10') tickT10();
   else if (TQ_GAMES.includes(ST.game)) tickTq();
   else if (ST.game === 'invest') tickInvest();
+  else if (ST.game === 'ox') tickOx();
   else if (ST.game === 'minor') tickMinor();
   else if (ST.game === 'chicken') tickChicken();
 }
