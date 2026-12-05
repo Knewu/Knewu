@@ -420,16 +420,9 @@ function judgeMinor(alive, votes){
 
 // ── 치킨 버튼: 0.25초마다 1점씩 오름
 const CHICKEN_STEP = 250;
-const CHICKEN_MIN = 3000, CHICKEN_MAX = 12000, CHICKEN_ROUNDS = 3, CHICKEN_GAP = 6000;   // 3~12초 사이에 터짐 · 3판 합산
-// 위험도: 여기까지 오기 전에 터졌을 확률 (3초까지 0%, 12초에 100%)
-function chickenRisk(startAt, t){ return Math.max(0, Math.min(1, (t - startAt - CHICKEN_MIN) / (CHICKEN_MAX - CHICKEN_MIN))); }
-function riskHtml(id){ return `<div style="width:100%;max-width:520px;margin:0 auto"><div style="display:flex;justify-content:space-between;font-weight:700"><span>위험도</span><span id="${id}T">0%</span></div>
-  <div style="height:14px;border-radius:7px;background:var(--line);overflow:hidden;margin-top:4px"><div id="${id}" style="height:100%;width:0%;background:#E2533A"></div></div></div>`; }
-function riskTick(id, startAt, explodeAt, t){
-  const b = document.getElementById(id), tx = document.getElementById(id + 'T'); if (!b || !tx) return;
-  const r = Math.round(chickenRisk(startAt, Math.min(t, explodeAt)) * 100), boom = t >= explodeAt;
-  b.style.width = (boom ? 100 : r) + '%'; const s = boom ? '터짐' : (t < startAt + CHICKEN_MIN ? '아직 안전' : r + '%'); if (tx.textContent !== s) tx.textContent = s;
-}
+const CHICKEN_MIN = 4000, CHICKEN_MAX = 12000, CHICKEN_ROUNDS = 3, CHICKEN_GAP = 6000;   // 4~12초 사이에 터짐 · 3판 합산
+const CHICKEN_RANGE = (CHICKEN_MIN / 1000) + '~' + (CHICKEN_MAX / 1000) + '초';
+function chickenSec(startAt, t){ return (Math.max(0, t - startAt) / 1000).toFixed(1) + '초'; }
 function chickenTotals(ck, rows){ const tot = Object.assign({}, (ck && ck.tot) || {}); rows.forEach(x => { if (x.v) tot[x.pid] = (Number(tot[x.pid]) || 0) + x.v; }); return tot; }
 function rankTotals(alive, tot){ const rows = alive.map(pid => ({pid, v: Number((tot || {})[pid]) || 0})); rows.sort((x,y) => y.v - x.v); let r = 0; rows.forEach(x => x.rank = x.v > 0 ? ++r : null); return rows; }
 // 풍선: 크기는 지난 시간만으로 정해져서(터지는 시각과 무관) 언제 터질지 힌트가 안 됨
@@ -447,7 +440,7 @@ function balloonTick(id, potId, startAt, explodeAt, t, max, unit, text){
   const boom = t >= explodeAt, e = Math.max(0, Math.min(t, explodeAt) - startAt), f = Math.pow(Math.min(1, e / CHICKEN_MAX), .8), w = max * (.3 + .7 * f);
   el.style.width = w + unit; el.style.height = (w * 1.2) + unit;
   el.querySelectorAll('[data-b]').forEach(x => x.style.opacity = boom ? 0 : 1);
-  pot.style.fontSize = (boom ? max * .34 : Math.max(max * .09, w * .34)) + unit;
+  pot.style.fontSize = (boom ? max * .34 : Math.max(max * .07, w * .24)) + unit;
   pot.style.color = boom ? '#EF5A5A' : '#fff';
   const tx = String(text); if (pot.textContent !== tx) pot.textContent = tx;
   const wob = (boom || t < startAt) ? 0 : (1 + 5 * f) * Math.sin(t / (260 - 150 * f));
@@ -1445,7 +1438,7 @@ function build(){
   if (g === 't10') return `<div style="font-size:3vh;font-weight:900">${(ST.tt || {}).n || 1} / ${(ST.tt || {}).of || 1}판 · ${t10Hide(ST.tt) / 1000}초 뒤에 숫자가 사라져요</div><div class="huge" id="bT10">0.00</div><div class="sub" style="text-align:center">딱 10초에! · 세 판 오차 합계가 가장 작은 사람이 1등</div><div class="list" id="bList"></div>`;
   if (TQ_GAMES.includes(g) || g === 'invest' || g === 'ox') return `<div id="tqB" style="width:100%;max-width:110vh;display:flex;flex-direction:column;gap:2vh;font-size:2.6vh"></div>`;
   if (g === 'minor') return `<div id="bMinor"></div>`;
-  if (g === 'chicken') return `<div class="sub" style="text-align:center">${(ST.ck || {}).n || 1} / ${(ST.ck || {}).of || CHICKEN_ROUNDS}판 · 3~12초 사이에 터져요</div>` + balloonHtml('bBal', 'bPot', 40, 'vh') + riskHtml('bRisk') + `<div class="list" id="bList"></div>`;
+  if (g === 'chicken') return `<div class="sub" style="text-align:center">${(ST.ck || {}).n || 1} / ${(ST.ck || {}).of || CHICKEN_ROUNDS}판 · ${CHICKEN_RANGE} 사이 아무 때나 터져요</div>` + balloonHtml('bBal', 'bPot', 40, 'vh') + `<div id="bNow" style="text-align:center;font-size:3.4vh;font-weight:900;min-height:4.4vh"></div>` + `<div class="list" id="bList"></div>`;
   return '';
 }
 
@@ -1582,8 +1575,8 @@ function tick2(){
   }
   if (ST.game === 'chicken' && $('bPot')){
     const boom = t >= ST.explodeAt;
-    riskTick('bRisk', ST.startAt, ST.explodeAt, t);
-    balloonTick('bBal', 'bPot', ST.startAt, ST.explodeAt, t, 40, 'vh', t < ST.startAt ? Math.ceil((ST.startAt - t)/1000) : (boom ? '펑!' : chickenValue(ST.startAt, t)));
+    balloonTick('bBal', 'bPot', ST.startAt, ST.explodeAt, t, 40, 'vh', t < ST.startAt ? Math.ceil((ST.startAt - t)/1000) : (boom ? '펑!' : chickenSec(ST.startAt, t)));
+    const bn = $('bNow'); if (bn){ const s = t < ST.startAt || boom ? '' : '지금 ' + chickenValue(ST.startAt, t) + '점'; if (bn.textContent !== s) bn.textContent = s; }
     const list = Object.keys(play||{}).filter(p => typeof play[p] === 'number' && play[p] < ST.explodeAt).sort((a,b) => play[b] - play[a]);
     $('bList').innerHTML = list.map(p => `<div class="row"><span style="flex:1;font-weight:700">${esc(fullName(players,p))}</span><b>${chickenValue(ST.startAt, play[p])}점</b></div>`).join('');
   }

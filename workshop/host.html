@@ -448,16 +448,9 @@ function judgeMinor(alive, votes){
 
 // ── 치킨 버튼: 0.25초마다 1점씩 오름
 const CHICKEN_STEP = 250;
-const CHICKEN_MIN = 3000, CHICKEN_MAX = 12000, CHICKEN_ROUNDS = 3, CHICKEN_GAP = 6000;   // 3~12초 사이에 터짐 · 3판 합산
-// 위험도: 여기까지 오기 전에 터졌을 확률 (3초까지 0%, 12초에 100%)
-function chickenRisk(startAt, t){ return Math.max(0, Math.min(1, (t - startAt - CHICKEN_MIN) / (CHICKEN_MAX - CHICKEN_MIN))); }
-function riskHtml(id){ return `<div style="width:100%;max-width:520px;margin:0 auto"><div style="display:flex;justify-content:space-between;font-weight:700"><span>위험도</span><span id="${id}T">0%</span></div>
-  <div style="height:14px;border-radius:7px;background:var(--line);overflow:hidden;margin-top:4px"><div id="${id}" style="height:100%;width:0%;background:#E2533A"></div></div></div>`; }
-function riskTick(id, startAt, explodeAt, t){
-  const b = document.getElementById(id), tx = document.getElementById(id + 'T'); if (!b || !tx) return;
-  const r = Math.round(chickenRisk(startAt, Math.min(t, explodeAt)) * 100), boom = t >= explodeAt;
-  b.style.width = (boom ? 100 : r) + '%'; const s = boom ? '터짐' : (t < startAt + CHICKEN_MIN ? '아직 안전' : r + '%'); if (tx.textContent !== s) tx.textContent = s;
-}
+const CHICKEN_MIN = 4000, CHICKEN_MAX = 12000, CHICKEN_ROUNDS = 3, CHICKEN_GAP = 6000;   // 4~12초 사이에 터짐 · 3판 합산
+const CHICKEN_RANGE = (CHICKEN_MIN / 1000) + '~' + (CHICKEN_MAX / 1000) + '초';
+function chickenSec(startAt, t){ return (Math.max(0, t - startAt) / 1000).toFixed(1) + '초'; }
 function chickenTotals(ck, rows){ const tot = Object.assign({}, (ck && ck.tot) || {}); rows.forEach(x => { if (x.v) tot[x.pid] = (Number(tot[x.pid]) || 0) + x.v; }); return tot; }
 function rankTotals(alive, tot){ const rows = alive.map(pid => ({pid, v: Number((tot || {})[pid]) || 0})); rows.sort((x,y) => y.v - x.v); let r = 0; rows.forEach(x => x.rank = x.v > 0 ? ++r : null); return rows; }
 // 풍선: 크기는 지난 시간만으로 정해져서(터지는 시각과 무관) 언제 터질지 힌트가 안 됨
@@ -475,7 +468,7 @@ function balloonTick(id, potId, startAt, explodeAt, t, max, unit, text){
   const boom = t >= explodeAt, e = Math.max(0, Math.min(t, explodeAt) - startAt), f = Math.pow(Math.min(1, e / CHICKEN_MAX), .8), w = max * (.3 + .7 * f);
   el.style.width = w + unit; el.style.height = (w * 1.2) + unit;
   el.querySelectorAll('[data-b]').forEach(x => x.style.opacity = boom ? 0 : 1);
-  pot.style.fontSize = (boom ? max * .34 : Math.max(max * .09, w * .34)) + unit;
+  pot.style.fontSize = (boom ? max * .34 : Math.max(max * .07, w * .24)) + unit;
   pot.style.color = boom ? '#EF5A5A' : '#fff';
   const tx = String(text); if (pot.textContent !== tx) pot.textContent = tx;
   const wob = (boom || t < startAt) ? 0 : (1 + 5 * f) * Math.sin(t / (260 - 150 * f));
@@ -1489,9 +1482,9 @@ const HOST_GUIDE = {
   t10: {time: '4분 · 세 판', say: '속으로 세다가 딱 10초에 누르세요. 세 판 하는데 시계가 4초, 3초, 2초까지만 보입니다. 세 판 오차를 더해서 가장 작은 사람이 1등!',
     steps: ['「시작」을 누르면 3초 뒤 다 같이 시작해요. 전원이 누르면 판이 자동으로 끝나요', '판 결과(이번 기록과 오차 합계)를 읽어 주고 「2판 시작」 「3판 시작」을 눌러요', '3판이 끝나면 오차 합계 순으로 최종 순위 → 「점수 반영」'],
     note: '개인전이라 개인 MVP 점수에만 들어가고 팀 점수는 안 바뀌어요. 안 누른 판은 오차 10초로 쳐요.'},
-  chicken: {time: '3분 · 3판', say: '풍선이 커질수록 점수가 오릅니다. 3초에서 12초 사이 언제 터질지 모릅니다. 터지기 전에 「그만 불기!」',
+  chicken: {time: '3분 · 3판', say: '풍선이 커질수록 점수가 오릅니다. 4초에서 12초 사이 언제 터질지 모릅니다. 풍선 안에 지난 시간이 보입니다. 터지기 전에 「그만 불기!」',
     steps: ['「시작」 → 풍선이 터지면 한 판 끝. 이번 판에 멈춘 사람과 합계를 읽어 주세요', '「2판 시작」 「3판 시작」은 사회자가 눌러요. 판 사이에 약 올리기 좋아요', '3판 합계로 1·2·3등 → 「점수 반영」'],
-    note: '위험도 막대는 "여기까지 오기 전에 터졌을 확률"이에요. 3초 전에 멈추면 안전하지만 11점 아래예요.'},
+    note: '4초 전에는 절대 안 터져요. 4초에 멈추면 16점이고, 12초 가까이 버티면 최대 47점이에요.'},
   nunchi: {time: '3분', say: '1부터 차례로, 남이 안 누를 것 같을 때 누르세요. 같이 누르면 둘 다 탈락입니다.',
     steps: ['시작하면 각자 「지금!」을 눌러요', '0.3초 안에 겹치면 둘 다 탈락, 끝까지 못 누른 한 명도 탈락', '결과 화면에서 「점수 반영」'], note: ''},
   draw: {time: '10분', say: '한 팀이 이어 그리고 나머지 팀이 맞힙니다.',
@@ -2745,7 +2738,7 @@ function tickMinorHost(){
 
 // ── 치킨 버튼
 function chickenPanel(){
-  if (ST.phase === 'live') return `<div class="card"><div class="big" id="hcPot" style="font-size:72px;color:var(--gold)">0</div><div class="muted center">${(ST.ck || {}).n || 1} / ${(ST.ck || {}).of || CHICKEN_ROUNDS}판 · 언제 터질지는 사회자도 몰라요 (3~12초 사이)</div></div>${(ST.ck || {}).done ? `<button class="btn main" data-act="chickenNext">${ST.ck.n + 1}판 시작</button>` : ''}
+  if (ST.phase === 'live') return `<div class="card"><div class="big" id="hcPot" style="font-size:72px;color:var(--gold)">0</div><div class="muted center">${(ST.ck || {}).n || 1} / ${(ST.ck || {}).of || CHICKEN_ROUNDS}판 · 언제 터질지는 사회자도 몰라요 (${CHICKEN_RANGE} 사이)</div></div>${(ST.ck || {}).done ? `<button class="btn main" data-act="chickenNext">${ST.ck.n + 1}판 시작</button>` : ''}
     <div class="card"><div class="sec-t">이번 판에 멈춘 사람</div><div id="hcList"></div></div>
     <div class="card"><div class="sec-t">지금까지 합계</div>${Object.entries((ST.ck || {}).tot || {}).sort((a,b) => b[1] - a[1]).map(([p,v]) => `<div class="row"><span style="flex:1;font-weight:700">${esc(fullName(players,p))}</span><b>${v}점</b></div>`).join('') || '<div class="muted">아직 없음</div>'}</div>`;
   if (ST.phase === 'result'){
@@ -2753,7 +2746,7 @@ function chickenPanel(){
     return soloRows(rows, x => x.v ? '합계 ' + x.v + '점' : '0점') +
       (rows.some(x => x.rank) ? applyBtn('점수 반영: 1·2·3등 +3 / +2 / +1 (개인 MVP 점수만)') : '') + soloStartBtn('chickenStart');
   }
-  return `<div class="card"><div style="font-size:20px;font-weight:900">풍선 불기</div><div class="muted" style="margin-top:4px">풍선이 커지면서 점수가 0.25초마다 1점씩 올라가요. 3~12초 사이에 터지고, 터지기 전에 「그만 불기!」 한 점수만 인정. 한 판 끝날 때마다 사회자가 다음 판을 시작하고, 3판 합계가 높은 순으로 1·2·3등.</div></div>${soloStartBtn('chickenStart')}`;
+  return `<div class="card"><div style="font-size:20px;font-weight:900">풍선 불기</div><div class="muted" style="margin-top:4px">풍선이 커지면서 점수가 0.25초마다 1점씩 올라가요. ${CHICKEN_RANGE} 사이 아무 때나 터지고, 터지기 전에 「그만 불기!」 한 점수만 인정. 한 판 끝날 때마다 사회자가 다음 판을 시작하고, 3판 합계가 높은 순으로 1·2·3등.</div></div>${soloStartBtn('chickenStart')}`;
 }
 function startChicken(){
   const startAt = now() + COUNTDOWN_MS;
