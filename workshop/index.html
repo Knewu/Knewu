@@ -148,9 +148,9 @@ const NUNCHI_WINDOW = 300;   // ms 안에 같이 누르면 동시
 const MUGUNG_GRACE = 250;    // 빨간불 받은 직후 봐주는 시간(ms)
 const TUG_SECONDS = 10;
 const COUNTDOWN_MS = 3500;
-const GAME_TITLES = {lobby:'대기', room:'랜덤 숙소 배정', tug:'폰 줄다리기', nunchi:'눈치게임', mugung:'무궁화 꽃이 피었습니다',
+const GAME_TITLES = {lobby:'대기', room:'랜덤 숙소 배정', tug:'폰 줄다리기', tug5:'다 같이 줄다리기', nunchi:'눈치게임', mugung:'무궁화 꽃이 피었습니다',
   ennea:'에니어그램 팀 짜기', bal:'밸런스 팀 짜기', piano:'인간 피아노', draw:'릴레이 캐치마인드', bomb:'폭탄 해체', t10:'10초 맞히기', minor:'소수파 생존', chicken:'풍선 불기', telep:'텔레파시', order:'순서 맞히기', ox:'노동법 O/X', numq:'숫자 감 잡기', clue:'단서 추리', invest:'타임머신 투자'};
-const PLAY_GAMES = ['bal','ennea','tug','nunchi','mugung','piano','draw','bomb','t10','minor','chicken','telep','order','numq','clue','invest','ox'];
+const PLAY_GAMES = ['bal','ennea','tug','tug5','nunchi','mugung','piano','draw','bomb','t10','minor','chicken','telep','order','numq','clue','invest','ox'];
 
 function esc(t){ return String(t==null?'':t).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
 function teamName(cfg, t){ return (cfg && cfg.teamNames && cfg.teamNames[t]) || DEFAULT_TEAM_NAMES[t] || '미배정'; }
@@ -161,6 +161,37 @@ function playerName(players, pid){ return (players && players[pid] && players[pi
 function teamMembers(players, t){
   return Object.keys(players||{}).filter(pid => players[pid] && Number(players[pid].team) === t)
     .sort((x,y)=> (players[x].at||0) - (players[y].at||0));
+}
+
+// ── 다 같이 줄다리기: 모든 팀이 동시에. 팀 평균 연타수가 전체 평균보다 많으면 표식이 우리 쪽으로
+const TUG5_SECONDS = 12;
+function tug5Stats(players, taps, teams){
+  const rows = teams.map(t => { const mem = teamMembers(players, t); let sum = 0; mem.forEach(pid => { sum += Math.max(0, Number((taps || {})[pid]) || 0); });
+    return {t, n: mem.length, sum, avg: mem.length ? sum / mem.length : 0}; });
+  const mean = rows.length ? rows.reduce((s, x) => s + x.avg, 0) / rows.length : 0, scale = 0.3 * Math.max(mean, 10);
+  rows.forEach(x => { x.pos = 0.5 + 0.42 * Math.max(-1, Math.min(1, (x.avg - mean) / scale)); });   // 0 = 가운데, 0.5 = 출발선, 1 = 우리 쪽 끝
+  let rank = 0, prev = null; rows.slice().sort((a, b) => b.avg - a.avg).forEach((x, i) => { if (prev === null || x.avg !== prev){ rank = i + 1; prev = x.avg; } x.rank = rank; });
+  return {rows, mean};
+}
+function tug5Svg(st, cfg){
+  const n = st.rows.length, cx = 430, cy = 400, Rr = 250, out = [];
+  st.rows.forEach((x, i) => {
+    const a = (-90 + 360 / n * i) * Math.PI / 180, c = Math.cos(a), s = Math.sin(a), ex = cx + Rr * c, ey = cy + Rr * s, col = teamColor(x.t);
+    out.push(`<line x1="${cx}" y1="${cy}" x2="${ex.toFixed(0)}" y2="${ey.toFixed(0)}" stroke="#B9A77C" stroke-width="12" stroke-linecap="round"/><line x1="${cx}" y1="${cy}" x2="${ex.toFixed(0)}" y2="${ey.toFixed(0)}" stroke="#8C7A52" stroke-width="12" stroke-dasharray="3 9" opacity=".55"/>`);
+    const sx = cx + Rr * .5 * c, sy = cy + Rr * .5 * s;
+    out.push(`<line x1="${(sx + 18 * s).toFixed(0)}" y1="${(sy - 18 * c).toFixed(0)}" x2="${(sx - 18 * s).toFixed(0)}" y2="${(sy + 18 * c).toFixed(0)}" stroke="#1A2332" stroke-width="3" opacity=".35"/>`);
+    const mx = cx + Rr * x.pos * c, my = cy + Rr * x.pos * s;
+    out.push(`<circle cx="${mx.toFixed(1)}" cy="${my.toFixed(1)}" r="22" fill="${col}" stroke="#fff" stroke-width="4"/><text x="${mx.toFixed(1)}" y="${(my + 7).toFixed(1)}" text-anchor="middle" font-size="20" font-weight="900" fill="#fff">${x.rank}</text>`);
+    const lx = cx + (Rr + 66) * c, ly = cy + (Rr + 48) * s;
+    out.push(`<rect x="${(lx - 76).toFixed(0)}" y="${(ly - 31).toFixed(0)}" width="152" height="62" rx="12" fill="#fff" stroke="${col}" stroke-width="3"/><text x="${lx.toFixed(0)}" y="${(ly - 4).toFixed(0)}" text-anchor="middle" font-size="21" font-weight="900" fill="${col}">${esc(String(teamName(cfg, x.t)).slice(0, 7))}</text><text x="${lx.toFixed(0)}" y="${(ly + 19).toFixed(0)}" text-anchor="middle" font-size="14" fill="#6B7280">평균 ${x.avg.toFixed(1)}회</text>`);
+  });
+  out.push(`<circle cx="${cx}" cy="${cy}" r="20" fill="#1A2332"/><circle cx="${cx}" cy="${cy}" r="8" fill="#F5F2EC"/>`);
+  return `<svg viewBox="0 0 860 790" style="width:100%;height:100%;display:block" preserveAspectRatio="xMidYMid meet">${out.join('')}</svg>`;
+}
+function tug5Bar(x, big){
+  const h = big ? 16 : 8, d = big ? 34 : 14;
+  return `<div style="position:relative;height:${h}px;background:var(--line);border-radius:${h / 2}px"><div style="position:absolute;left:50%;top:${-(big ? 5 : 3)}px;width:${big ? 3 : 2}px;height:${h + (big ? 10 : 6)}px;background:#1A2332;opacity:.4"></div>
+    <div style="position:absolute;left:${(x.pos * 100).toFixed(1)}%;top:${(h - d) / 2}px;width:${d}px;height:${d}px;margin-left:${-d / 2}px;border-radius:50%;background:${teamColor(x.t)};border:${big ? 4 : 2}px solid #fff;box-sizing:border-box"></div></div>`;
 }
 
 // ── 줄다리기: 팀 평균 연타수로 비교 (인원 다른 팀도 공정)
@@ -1068,6 +1099,7 @@ function tqRevealHtml(g, q, cfg, myT){
   return `<div class="card center"><div class="muted">정답</div><div style="font-size:38px;font-weight:900">${esc(q.ans)}</div></div>
     <div class="card">${ids.map(t => row(t, res[t].a ? esc(res[t].a) + (res[t].ok ? ' ⭕' : ' ❌') : '답 없음', res[t].a ? res[t].k + '번째 단서에서 제출' : '')).join('')}</div>`;
 }
+function tqFmt(game){ return game === 'invest' ? fmtWon : game === 'tug5' ? (v => '평균 ' + v + '회') : null; }
 function tqRankHtml(rows, cfg, fmt){
   return rows.map(r => `<div class="row"><span class="num">${r.rank}</span><span class="dot" style="background:${teamColor(r.team)}"></span><span style="flex:1;font-weight:700">${esc(teamName(cfg, r.team))}</span><span class="muted">${fmt ? fmt(r.total) : r.total + '점'}</span></div>`).join('');
 }
@@ -1343,7 +1375,7 @@ function restoreLocal(){
   if (L.restored || L.round !== (ST.round||'') || !PID) return;
   L.restored = true;
   const mine = play[PID];
-  if (ST.game === 'tug') L.taps = Math.max(L.taps, Number(mine)||0);
+  if (ST.game === 'tug' || ST.game === 'tug5') L.taps = Math.max(L.taps, Number(mine)||0);
   if (['nunchi','t10','chicken'].includes(ST.game)) L.pressed = L.pressed || typeof mine === 'number';
   if (ST.game === 't10' && typeof mine === 'number') L.t10 = mine;
   if (ST.game === 'ennea'){ enInit(); L.en.ans = Object.assign({}, mine || {}, L.en.ans); L.en.idx = enFirstOpen(); }
@@ -1360,7 +1392,7 @@ function restoreLocal(){
 setInterval(() => {
   if (!L.dirty || !PID || L.round !== (ST.round||'')) return;
   L.dirty = false;
-  if (ST.game === 'tug') set(R('play/tug/' + ST.round + '/' + PID), L.taps);
+  if (ST.game === 'tug' || ST.game === 'tug5') set(R('play/' + ST.game + '/' + ST.round + '/' + PID), L.taps);
   if (ST.game === 'mugung' && !L.out && !L.fin) update(R('play/mugung/' + ST.round + '/' + PID), {p: L.p});
 }, 200);
 
@@ -1398,6 +1430,7 @@ function screenKeyNow(){
   if (ph === 'setup') return 'setup|' + g + '|' + myTeam() + '|' + JSON.stringify(cfg);
   if (ph === 'result') return 'result|' + r + '|' + JSON.stringify([ST.result, cfg]) + (g === 'ennea' || g === 'bal' ? JSON.stringify(players) : '');
   if (g === 'tug') return ['tug', r, ST.a, ST.b, myTeam(), JSON.stringify(cfg.teamNames||{})].join('|');
+  if (g === 'tug5') return ['tug5', r, myTeam(), JSON.stringify(cfg.teamNames||{}), asList(ST.teams).join(',')].join('|');
   if (g === 'nunchi') return ['nunchi', r, inAlive()].join('|');
   if (g === 'mugung') return ['mugung', r, inAlive(), L.out, L.fin].join('|');
   if (g === 'ennea') return ['ennea', r, enDone(), L.en ? L.en.review : 0].join('|');
@@ -1426,6 +1459,7 @@ function buildScreen(){
   if (g === 'room') return roomView();
   if (ST.phase === 'result') return resultView();
   if (g === 'tug') return tugView();
+  if (g === 'tug5') return tug5View();
   if (g === 'nunchi') return nunchiView();
   if (g === 'mugung') return mugungView();
   if (g === 'ennea') return enneaView();
@@ -1621,6 +1655,7 @@ const RULES = {
   numq: ['숫자 문제가 나와요 · 팀끼리 상의하세요', '팀에서 아무나 한 명이 팀 답을 입력 (고칠 수 있어요)', '정답에 가장 가까운 팀부터 3·2·1점'],
   clue: ['단서가 8초마다 하나씩 열려요 · 팀끼리 상의하세요', '빨리 맞힐수록 큰 점수 (첫 단서 5점 → 마지막 1점)', '답은 팀당 딱 한 번! 틀리면 0점'],
   room: ['2인 1실 · 구슬 두 개가 한 방에 떨어져요', '버튼을 누르면 내 구슬이 떨어져요', '어느 방에 떨어질지는 구슬 마음 · 가운데가 로얄'],
+  tug5: ['모든 팀이 동시에 ' + TUG5_SECONDS + '초 동안 버튼을 연타해요', '우리 팀 평균이 전체 평균보다 많으면 동그라미가 우리 쪽으로 끌려와요', '끝났을 때 많이 끌어온 순서로 1·2·3등 · 팀 평균이라 한 명도 쉬면 안 돼요'],
   tug: ['두 팀이 10초 동안 버튼을 연타해요', '팀 평균 연타수가 높은 쪽으로 줄이 끌려가요', '안 뛰는 팀은 관전하면서 응원!'],
   nunchi: ['1부터 차례로, 남이 안 누를 것 같을 때 「지금!」', '0.3초 안에 같이 누르면 둘 다 탈락', '마지막까지 못 누른 한 명도 탈락'],
   mugung: ['초록불일 때 버튼을 연타해서 앞으로', '빨간불에 누르면 바로 탈락', '먼저 골인한 순서대로 1·2·3등'],
@@ -1636,7 +1671,7 @@ const RULES = {
 function introView(){
   const g = ST.game, t = myTeam();
   const rules = (RULES[g]||[]).map((r,i) => `<div class="row"><span class="num">${i+1}</span><span style="flex:1">${esc(r)}</span></div>`).join('');
-  const teamLine = (['tug','piano','draw','bomb'].includes(g))
+  const teamLine = (['tug','tug5','piano','draw','bomb'].includes(g))
     ? (t ? `<div class="card center" style="border:2px solid ${teamColor(t)}"><div class="muted">우리 팀</div><div style="font-size:24px;font-weight:900">${esc(teamName(cfg,t))}</div></div>`
          : `<div class="card center muted">팀 배정 전이라 이번엔 관전해요</div>`)
     : '';
@@ -1664,9 +1699,10 @@ function tugView(){
 function onTugTap(e){
   e.preventDefault();
   const t = now();
-  if (!isLive() || t < ST.startAt || t > ST.endAt || !tugPlaying()) return;
+  const five = ST.game === 'tug5';
+  if (!isLive() || t < ST.startAt || t > ST.endAt || !(five ? asList(ST.teams).includes(myTeam()) : tugPlaying())) return;
   L.taps++; L.dirty = true;
-  tickTug();
+  if (five) tickTug5(); else tickTug();
 }
 function tickTug(){
   const t = now();
@@ -1684,6 +1720,30 @@ function tickTug(){
   if (mine) mine.textContent = t > ST.endAt ? '결과 집계 중… 나 ' + L.taps + '회' : '나 ' + L.taps + '회 · 팀 평균으로 비교해요';
   const btn = $('tapBtn');
   if (btn) btn.disabled = t > ST.endAt;
+}
+
+// ── 다 같이 줄다리기
+function tug5View(){
+  const t = myTeam(), inGame = asList(ST.teams).includes(t);
+  const head = `<div class="big" id="t5Timer">${TUG5_SECONDS}</div>
+    <div class="card"><div class="gl"><span style="color:${t ? teamColor(t) : 'var(--sub)'}">${inGame ? '우리 팀 줄' : '구경 중'}</span><span id="t5Rank" style="font-weight:900"></span></div>
+      <div id="t5Mine" style="margin:16px 0 8px"></div><div class="gl muted" style="font-weight:500;font-size:12px"><span>◀ 가운데</span><span>출발선</span><span>우리 쪽 ▶</span></div></div>
+    <div class="card" id="t5All"></div>`;
+  if (!inGame) return head + `<div class="grow"><div class="muted center">팀이 없어서 구경 중이에요</div></div>`;
+  return head + `<div class="grow"><button class="tap" id="tapBtn" style="background:${teamColor(t)}">당겨!</button></div><div class="muted center" id="t5Me">나 0회 · 팀 평균으로 겨뤄요</div>`;
+}
+function tickTug5(){
+  const timer = $('t5Timer'); if (!timer) return;
+  const t = now(), my = myTeam();
+  const tx = t < ST.startAt ? TUG5_SECONDS : (t <= ST.endAt ? Math.max(0, Math.ceil((ST.endAt - t) / 1000)) : '끝!'); if (timer.textContent !== String(tx)) timer.textContent = tx;
+  const taps = Object.assign({}, play); if (asList(ST.teams).includes(my)) taps[PID] = Math.max(Number(taps[PID]) || 0, L.taps);
+  const st = tug5Stats(players, taps, asList(ST.teams)), mine = st.rows.find(x => x.t === my) || st.rows[0];
+  if (mine){ const h = tug5Bar(mine, true); if ($('t5Mine').dataset.h !== h){ $('t5Mine').dataset.h = h; $('t5Mine').innerHTML = h; } }
+  const rk = st.rows.find(x => x.t === my), rt = rk && st.mean > 0 ? '지금 ' + rk.rank + '등' : ''; if ($('t5Rank').textContent !== rt) $('t5Rank').textContent = rt;
+  const all = st.rows.map(x => `<div style="display:flex;gap:8px;align-items:center;padding:5px 0"><span class="dot" style="background:${teamColor(x.t)}"></span><span style="width:5.5em;font-weight:700;overflow:hidden;white-space:nowrap;text-overflow:ellipsis">${esc(teamName(cfg, x.t))}</span><div style="flex:1">${tug5Bar(x, false)}</div><span class="muted" style="width:3.2em;text-align:right">${x.avg.toFixed(1)}</span></div>`).join('');
+  if ($('t5All').dataset.h !== all){ $('t5All').dataset.h = all; $('t5All').innerHTML = all; }
+  const me = $('t5Me'); if (me) me.textContent = t > ST.endAt ? '결과 집계 중… 나 ' + L.taps + '회' : '나 ' + L.taps + '회 · 팀 평균으로 겨뤄요';
+  const btn = $('tapBtn'); if (btn) btn.disabled = t > ST.endAt;
 }
 
 // ── 눈치게임
@@ -2511,7 +2571,7 @@ function resultView(){
       <span class="muted">${res.kind === 't10' ? (r.ms != null ? fmtSec2(r.ms) + '초' : '안 누름') : (r.v ? r.v + '점' : '펑 0점')}</span></div>`).join('')}</div>`;
   } else if (res.kind === 'tq'){
     const rows = asList(res.rows), w = rows[0];
-    body = `<div class="banner" style="background:${w && w.total > 0 ? teamColor(w.team) : 'var(--ivory)'}">${w && w.total > 0 ? esc(teamName(cfg, w.team)) + (res.game === 'invest' ? ' 최고 부자!' : ' 1등!') : '점수 없음'}</div><div class="card">${tqRankHtml(rows, cfg, res.game === 'invest' ? fmtWon : null)}</div>`;
+    body = `<div class="banner" style="background:${w && w.total > 0 ? teamColor(w.team) : 'var(--ivory)'}">${w && w.total > 0 ? esc(teamName(cfg, w.team)) + (res.game === 'invest' ? ' 최고 부자!' : ' 1등!') : '점수 없음'}</div><div class="card">${tqRankHtml(rows, cfg, tqFmt(res.game))}</div>`;
   } else if (res.kind === 'minor'){
     const surv = asList(res.survivors).includes(PID);
     body = `<div class="banner" style="background:${surv ? 'var(--gold)' : 'var(--ivory)'}">${surv ? '최후의 생존자!' : '소수파 생존 끝'}</div>
@@ -2535,6 +2595,7 @@ function tick(){
   if (!isLive()) { if (ST.game !== 'mugung') document.body.className = ''; return; }
   if (ST.game === 'room'){ tickRoom(); return; }
   if (ST.game === 'tug') tickTug();
+  if (ST.game === 'tug5') tickTug5();
   else if (ST.game === 'nunchi') tickNunchi();
   else if (ST.game === 'mugung') tickMugung();
   else if (ST.game === 'piano') tickPiano();
