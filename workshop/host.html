@@ -1615,6 +1615,7 @@ async function act(a, d){
     case 't10Start': startT10(); break;
     case 't10End': finalizeT10(); break;
     case 't10Next': nextT10(); break;
+    case 't10More': moreT10(); break;
     case 'tqStart': setState({game: ST.game, phase:'live', round: newRound(), q: null, tally: {}}); break;
     case 'tqNext': tqIdx[ST.game]++; render(); break;
     case 'tqOpen': openTq(); break;
@@ -1638,6 +1639,7 @@ async function act(a, d){
     case 'minorEnd': finalizeMinor(); break;
     case 'chickenStart': startChicken(); break;
     case 'chickenNext': nextChicken(); break;
+    case 'chickenMore': moreChicken(); break;
   }
 }
 
@@ -2377,6 +2379,13 @@ function soloStartBtn(act){
   const n = Object.keys(players).length;
   return `<button class="btn ${ST.phase==='result'?'ghost':'main'}" data-act="${act}" ${n?'':'disabled'}>${ST.phase==='result'?'한 판 더':'시작'} (접속 ${n}명 전원)</button>`;
 }
+// 여러 판 합산 개인전(10초 맞히기·풍선 불기) 결과 화면: 합계에 한 판 더 얹기 / 처음부터 새로
+function soloMoreBtns(moreAct, startAct, n){
+  const applied = !!(ST.result || {}).applied;
+  return (applied ? `<div class="muted">점수를 이미 반영해서 이어서 하기는 못 해요. 다시 하면 점수가 처음부터 새로 매겨져요.</div>`
+      : `<button class="btn" data-act="${moreAct}">한 판 더 이어서 · 지금 합계에 더해요 (${n + 1}판째)</button>`) +
+    `<button class="btn ghost" data-act="${startAct}">처음부터 새로 하기 · 합계를 지우고 1판부터</button>`;
+}
 function soloRows(rows, fmt){
   return `<div class="card">${rows.map(x => `<div class="row"><span class="num">${x.rank || '-'}</span><span style="flex:1;font-weight:700">${esc(nm(x.name))}</span><span class="muted">${fmt(x)}</span></div>`).join('')}</div>`;
 }
@@ -2397,7 +2406,7 @@ function t10Panel(){
   if (ST.phase === 'result'){
     const rows = asList((ST.result||{}).rows);
     return soloRows(rows, x => x.rank ? '오차 합계 ' + fmtSec2(x.tot) + '초' : '안 누름') +
-      (rows.some(x => x.rank) ? applyBtn('점수 반영: 1·2·3등 +3 / +2 / +1 (개인 MVP 점수만)') : '') + soloStartBtn('t10Start');
+      (rows.some(x => x.rank) ? applyBtn('점수 반영: 1·2·3등 +3 / +2 / +1 (개인 MVP 점수만)') : '') + soloMoreBtns('t10More', 't10Start', Number((ST.tt || {}).n) || T10_HIDE.length);
   }
   return `<div class="card"><div style="font-size:20px;font-weight:900">10초 맞히기</div><div class="muted" style="margin-top:4px">다 같이 시작해서 딱 10초에 멈춰요. 세 판 하는데 숫자가 보이는 시간이 ${T10_HIDE.map(h => h / 1000 + '초').join(' → ')}로 줄어요. 세 판 오차를 더해서 가장 작은 사람이 1등. 안 누른 판은 오차 10초로 쳐요.</div></div>${soloStartBtn('t10Start')}`;
 }
@@ -2405,6 +2414,12 @@ function startT10(){ setState({game:'t10', phase:'live', round: newRound(), star
 function nextT10(){
   const tt = ST.tt || {}; if (ST.game !== 't10' || ST.phase !== 'live' || !tt.done || tt.n >= (tt.of || 1)) return;
   update(R('state'), {round: newRound(), startAt: now() + COUNTDOWN_MS, tt: {n: tt.n + 1, of: tt.of, tot: tt.tot || {}, cnt: tt.cnt || {}}});
+}
+function moreT10(){   // 결과가 나온 뒤 한 판 더: 지금까지 오차 합계를 그대로 두고 이어서
+  const r = ST.result || {}; if (ST.game !== 't10' || ST.phase !== 'result' || r.applied) return;
+  const tot = {}, cnt = {}; asList(r.rows).forEach(x => { tot[x.pid] = Number(x.tot) || 0; cnt[x.pid] = Number(x.cnt) || 0; });
+  const n = (Number((ST.tt || {}).n) || T10_HIDE.length) + 1;
+  update(R('state'), {phase:'live', result: null, round: newRound(), startAt: now() + COUNTDOWN_MS, tt: {n, of: n, tot, cnt}});
 }
 async function finalizeT10(){
   if (finalizing || ST.phase !== 'live' || (ST.tt || {}).done) return; finalizing = true;
@@ -2744,7 +2759,7 @@ function chickenPanel(){
   if (ST.phase === 'result'){
     const rows = asList((ST.result||{}).rows);
     return soloRows(rows, x => x.v ? '합계 ' + x.v + '점' : '0점') +
-      (rows.some(x => x.rank) ? applyBtn('점수 반영: 1·2·3등 +3 / +2 / +1 (개인 MVP 점수만)') : '') + soloStartBtn('chickenStart');
+      (rows.some(x => x.rank) ? applyBtn('점수 반영: 1·2·3등 +3 / +2 / +1 (개인 MVP 점수만)') : '') + soloMoreBtns('chickenMore', 'chickenStart', Number((ST.ck || {}).n) || CHICKEN_ROUNDS);
   }
   return `<div class="card"><div style="font-size:20px;font-weight:900">풍선 불기</div><div class="muted" style="margin-top:4px">풍선이 커지면서 점수가 0.25초마다 1점씩 올라가요. ${CHICKEN_RANGE} 사이 아무 때나 터지고, 터지기 전에 「그만 불기!」 한 점수만 인정. 한 판 끝날 때마다 사회자가 다음 판을 시작하고, 3판 합계가 높은 순으로 1·2·3등.</div></div>${soloStartBtn('chickenStart')}`;
 }
@@ -2756,6 +2771,12 @@ function nextChicken(){
   const ck = ST.ck || {}; if (ST.game !== 'chicken' || ST.phase !== 'live' || !ck.done) return;
   const startAt = now() + COUNTDOWN_MS;
   update(R('state'), {round: newRound(), startAt, explodeAt: startAt + Math.round(rand(CHICKEN_MIN, CHICKEN_MAX)), ck: {n: ck.n + 1, of: ck.of, tot: ck.tot || {}, last: ck.last || {}}});
+}
+function moreChicken(){   // 결과가 나온 뒤 한 판 더: 지금까지 합계를 그대로 두고 이어서
+  const r = ST.result || {}; if (ST.game !== 'chicken' || ST.phase !== 'result' || r.applied) return;
+  const tot = {}; asList(r.rows).forEach(x => { if (Number(x.v)) tot[x.pid] = Number(x.v); });
+  const n = (Number((ST.ck || {}).n) || CHICKEN_ROUNDS) + 1, startAt = now() + COUNTDOWN_MS;
+  update(R('state'), {phase:'live', result: null, round: newRound(), startAt, explodeAt: startAt + Math.round(rand(CHICKEN_MIN, CHICKEN_MAX)), ck: {n, of: n, tot}});
 }
 async function finalizeChicken(){
   if (finalizing || ST.phase !== 'live') return; finalizing = true;
