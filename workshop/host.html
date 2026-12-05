@@ -1265,7 +1265,7 @@ function presTick(){
   if (el.textContent !== txt){ el.textContent = txt; el.style.display = ''; el.style.background = off.length ? '#FBEBEB' : '#E5F4E4'; el.style.color = off.length ? '#B8341B' : '#1F6B3A'; }
 }
 let RAW = {game:'lobby'}, menuForce = true, roomSetup = false, advBusy = false, pkPending = null;
-const FLOW = ['bal','tug','telep','order','clue','mugung','numq','invest','t10','chicken'];
+const FLOW = ['bal','tug','ox','mugung','invest','numq','chicken'];   // 추천 순서 (메뉴 맨 위 카드에만 씀)
 function effState(){
   if ((RAW.game || 'lobby') === 'lobby' && !menuForce && !PK.done(ROOMD, now(), 15000)) return {game:'room', phase:'live', round:'auto'};
   return RAW;
@@ -1548,30 +1548,33 @@ function menuView(){
   const unassigned = Object.values(players).filter(p => !Number(p.team)).length;
   const warn = unassigned ? `<div class="card muted" style="color:var(--gold)">팀이 안 정해진 사람이 ${unassigned}명 있어요. 팀전 전에 「팀·인원」 탭에서 배정해 주세요.</div>` : '';
   return `${warn}
-  <details class="card"><summary style="font-weight:900;cursor:pointer">게임 목록과 걸리는 시간</summary>
+  <details class="card"><summary style="font-weight:900;cursor:pointer">추천 순서와 걸리는 시간 (합쳐서 1시간쯤)</summary>
     <ol style="margin:8px 0 0;padding-left:20px;line-height:1.6"><li><b>랜덤 숙소 배정</b>: 입장하면 자동으로 떠요 (낮)</li>${FLOW.map(k => `<li><b>${GAME_TITLES[k]}</b>${HOST_GUIDE[k] ? ' <span class="muted">' + HOST_GUIDE[k].time + '</span>' : ''}</li>`).join('')}</ol>
-    <div class="muted" style="margin-top:8px">게임마다 「열기」를 누르면 진행 메모(할 말·순서)가 같이 떠요. 순서는 정해져 있지 않아요. 끝나면 「점수 반영」 → 「메뉴로」 돌아와서 다음 게임을 골라요. 고르는 동안 참가자 폰은 대기 화면, 큰 화면은 지금 순위가 떠요. 점수를 고칠 일이 생기면 「점수」 탭에서 +1 / −1. 큰 화면은 board.html을 TV에 띄워요.</div></details>
+    <div class="muted" style="margin-top:8px">게임마다 「열기」를 누르면 진행 메모(할 말·순서)가 같이 떠요. 아래 메뉴도 이 순서로 놓여 있어요. 2·6·7번은 둘 중 하나를 고르면 되고, 순서를 바꿔도 돼요. 끝나면 「점수 반영」 → 「메뉴로」 돌아와서 다음 게임을 골라요. 고르는 동안 참가자 폰은 대기 화면, 큰 화면은 지금 순위가 떠요. 점수를 고칠 일이 생기면 「점수」 탭에서 +1 / −1. 큰 화면은 board.html을 TV에 띄워요.</div></details>
   <div><div class="sec-t">먼저</div>
     ${menuItem('랜덤 숙소 배정', PK.done(ROOMD, now(), 0) ? '결과 보기 · 호실 적기 · 다시 뽑기' : '파친코 · 2인 1실 · 16명 · 참가자 폰에는 입장하면 바로 떠요 (총무 구슬은 여기서)', 'room', true)}</div>
-  <div><div class="sec-t">팀 짜기</div>
+  <div><div class="sec-t">1 · 팀 정하기</div>
     ${menuItem('밸런스 팀 짜기', '둘 중 하나 22문항 → 답이 겹치는 사람끼리 팀 (랜덤 배정은 「팀·인원」 탭)', 'bal', true)}</div>
-  <div><div class="sec-t">팀전 · 머리 맞대기</div>
-    ${menuItem('텔레파시', '상의 없이 같은 답 쓰기 · 몸풀기', 'telep', true)}
-    ${menuItem('순서 맞히기', '조합 역사 5개를 팀이 상의해서 줄 세우기', 'order', true)}
-    ${menuItem('단서 추리', '단서가 하나씩 · 빨리 맞힐수록 큰 점수', 'clue', true)}
-    ${menuItem('숫자 감 잡기', '조합 역사 숫자 · 가장 가까운 팀', 'numq', true)}
-    ${menuItem('노동법 O/X', '실제 판결 · 1단계 징계 4문제 → 2단계 산재 5문제 · 15분쯤', 'ox', true)}
+  <div><div class="sec-t">2 · 간단한 팀전 (하나 골라요)</div>
+    ${menuItem('폰 줄다리기', '10초 연타 · 팀 평균으로 비교 · 몸풀기', 'tug', true)}
+    ${menuItem('순서 맞히기', '조합 역사 5개를 팀이 상의해서 줄 세우기 · 3문제', 'order', true)}</div>
+  <div><div class="sec-t">3 · 노동법</div>
+    ${menuItem('노동법 O/X', '실제 판결 · 1단계 징계 4문제 → 2단계 산재 5문제 · 15분쯤', 'ox', true)}</div>
+  <div><div class="sec-t">4 · 개인전</div>
+    ${menuItem('무궁화 꽃이 피었습니다', '초록엔 연타, 빨강엔 멈춤', 'mugung', true)}</div>
+  <div><div class="sec-t">5 · 메인 팀전</div>
     ${menuItem('타임머신 투자', '1980년으로 돌아가 아파트 한 채 값 굴리기 · 5라운드 · 15분쯤', 'invest', true)}</div>
-  <div><div class="sec-t">팀전 · 몸으로</div>
-    ${menuItem('폰 줄다리기', '10초 연타 · 팀 평균으로 비교', 'tug', true)}</div>
-  <div><div class="sec-t">개인전</div>
-    ${menuItem('무궁화 꽃이 피었습니다', '초록엔 연타, 빨강엔 멈춤', 'mugung', true)}
-    ${menuItem('10초 맞히기', '감으로 10.00초에 멈추기', 't10', true)}
-    ${menuItem('풍선 불기', '버틸수록 점수 · 터지면 0점 · 3판', 'chicken', true)}</div>
+  <div><div class="sec-t">6 · 가벼운 팀전 (하나 골라요)</div>
+    ${menuItem('숫자 감 잡기', '조합 역사 숫자 · 가장 가까운 팀', 'numq', true)}
+    ${menuItem('단서 추리', '단서가 하나씩 · 빨리 맞힐수록 큰 점수', 'clue', true)}</div>
+  <div><div class="sec-t">7 · 화끈한 개인전으로 마무리 (하나 골라요)</div>
+    ${menuItem('풍선 불기', '버틸수록 점수 · 터지면 0점 · 3판', 'chicken', true)}
+    ${menuItem('10초 맞히기', '감으로 10.00초에 멈추기', 't10', true)}</div>
   <div><div class="sec-t">여유분</div>
     ${menuItem('눈치게임', '1부터 차례로 · 겹치면 둘 다 탈락', 'nunchi', true)}
     ${menuItem('릴레이 캐치마인드', '이어 그리기 · 다른 팀이 맞히기', 'draw', true)}</div>
-  <details><summary class="muted" style="padding:8px 4px;cursor:pointer">뺀 게임 보기 (에니어그램 팀 짜기 · 폭탄 해체 · 인간 피아노 · 소수파 생존)</summary>
+  <details><summary class="muted" style="padding:8px 4px;cursor:pointer">뺀 게임 보기 (텔레파시 · 에니어그램 팀 짜기 · 폭탄 해체 · 인간 피아노 · 소수파 생존)</summary>
+    ${menuItem('텔레파시', '상의 없이 같은 답 쓰기', 'telep', true)}
     ${menuItem('에니어그램 팀 짜기', '성향 테스트 → 유형 섞어서 팀', 'ennea', true)}
     ${menuItem('폭탄 해체', '1명은 폭탄, 나머지는 매뉴얼', 'bomb', true)}
     ${menuItem('인간 피아노', '색 버튼 하나씩 · 순서대로', 'piano', true)}
