@@ -1145,7 +1145,7 @@ $('foot').textContent = '참여 주소 ' + location.href.replace(/^https?:\/\//,
 onValue(ref(db, '.info/serverTimeOffset'), s => { offset = s.val() || 0; });
 onValue(R('players'), s => { players = s.val() || {}; side(); stageKey = ''; });
 onValue(R('config'), s => { cfg = s.val() || {}; side(); stageKey = ''; });
-onValue(R('scores'), s => { scores = s.val() || {}; side(); });
+onValue(R('scores'), s => { scores = s.val() || {}; side(); stageKey = ''; });
 let ROOMD = {}, pkView = null;
 let RAW = {game:'lobby'};
 function effState(){ return ((RAW.game || 'lobby') === 'lobby' && !RAW.noRoom && !PK.done(ROOMD, now(), 15000)) ? {game:'room', phase:'live', round:'auto'} : RAW; }
@@ -1173,7 +1173,16 @@ function side(){
 
 function build(){
   const g = ST.game || 'lobby', ph = ST.phase;
-  $('title').textContent = g === 'lobby' ? '곧 시작해요' : (GAME_TITLES[g] || '게임');
+  const played = Object.values(scores.team || {}).some(v => Number(v)) || Object.values(scores.player || {}).some(v => Number(v));
+  $('title').textContent = g === 'lobby' ? (played ? '다음 게임 준비 중' : '곧 시작해요') : (GAME_TITLES[g] || '게임');
+  if (g === 'lobby' && played){
+    const ts = teamList(cfg).map(t => ({t, s: Number((scores.team || {})[t]) || 0})).sort((x, y) => y.s - x.s);
+    let rank = 0, prev = null; ts.forEach((x, i) => { if (prev === null || x.s !== prev){ rank = i + 1; prev = x.s; } x.rank = rank; });
+    return `<div style="display:flex;flex-direction:column;gap:1.2vh;width:100%;max-width:100vh"><div class="sub" style="font-size:2.4vh;font-weight:900">지금 순위 · 사회자가 다음 게임을 고르는 중이에요</div>${ts.map(x => `<div class="card" style="display:flex;align-items:center;gap:2.4vh;border:2px solid ${teamColor(x.t)};padding:1vh 3vh">
+        <span style="font-size:5vh;font-weight:900;color:var(--sub);width:6vh">${x.rank}</span>
+        <div style="flex:1;min-width:0"><div style="font-size:3.4vh;font-weight:900;color:${teamColor(x.t)}">${esc(teamName(cfg, x.t))}</div><div class="sub" style="font-size:2vh">${teamMembers(players, x.t).map(p => esc(players[p].name)).join(' · ') || '아직 없음'}</div></div>
+        <span style="font-size:5.6vh;font-weight:900;color:${teamColor(x.t)}">${x.s}<span style="font-size:2.4vh"> 점</span></span></div>`).join('')}</div>`;
+  }
   if (g === 'room' && ph !== 'setup') return `<div style="display:flex;gap:3vh;align-items:center;justify-content:center;height:100%;width:100%"><div class="pk-cab" style="height:100%;aspect-ratio:360/614"><canvas id="pkCv"></canvas></div><div class="pk-final" id="pkRes" style="min-width:34vh;font-size:2.4vh"></div></div>`;
   if (g === 'lobby' || ph === 'setup'){
     const teams = teamList(cfg).map(t => `<div class="card" style="border:2px solid ${teamColor(t)};flex:1">

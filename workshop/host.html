@@ -1324,9 +1324,7 @@ function build(){
   if (TAB === 'score') return scoreTab();
   const g = ST.game || 'lobby';
   if (g === 'lobby') return roomSetup ? roomSetupPanel() + `<button class="btn ghost" data-act="lobby">메뉴로</button>` : menuView();
-  const nx = FLOW[FLOW.indexOf(g) + 1];
-  const next = (ST.phase === 'result' && nx) ? `<button class="btn main" data-act="open" data-g="${nx}">다음: ${GAME_TITLES[nx]}</button>` : '';
-  const back = guideCard(g) + next + `<button class="btn ghost" data-act="lobby">메뉴로 (참가자는 대기 화면)</button>`;
+  const back = guideCard(g) + (ST.phase === 'result' ? `<button class="btn main" data-act="lobby">메뉴로 · 다음 게임 고르기</button>` : `<button class="btn ghost" data-act="lobby">메뉴로 (참가자는 대기 화면)</button>`);
   if (g === 'room') return roomPanel() + back;
   if (g === 'tug') return tugPanel() + back;
   if (g === 'nunchi') return nunchiPanel() + back;
@@ -1461,9 +1459,9 @@ function menuView(){
   const unassigned = Object.values(players).filter(p => !Number(p.team)).length;
   const warn = unassigned ? `<div class="card muted" style="color:var(--gold)">팀이 안 정해진 사람이 ${unassigned}명 있어요. 팀전 전에 「팀·인원」 탭에서 배정해 주세요.</div>` : '';
   return `${warn}
-  <details class="card"><summary style="font-weight:900;cursor:pointer">오늘 순서 한눈에</summary>
+  <details class="card"><summary style="font-weight:900;cursor:pointer">게임 목록과 걸리는 시간</summary>
     <ol style="margin:8px 0 0;padding-left:20px;line-height:1.6"><li><b>랜덤 숙소 배정</b>: 입장하면 자동으로 떠요 (낮)</li>${FLOW.map(k => `<li><b>${GAME_TITLES[k]}</b>${HOST_GUIDE[k] ? ' <span class="muted">' + HOST_GUIDE[k].time + '</span>' : ''}</li>`).join('')}</ol>
-    <div class="muted" style="margin-top:8px">게임마다 「열기」를 누르면 진행 메모(할 말·순서)가 같이 떠요. 끝나면 「점수 반영」 → 「다음」 버튼으로 이어 가요. 점수를 고칠 일이 생기면 「점수」 탭에서 +1 / −1. 큰 화면은 board.html을 TV에 띄워요.</div></details>
+    <div class="muted" style="margin-top:8px">게임마다 「열기」를 누르면 진행 메모(할 말·순서)가 같이 떠요. 순서는 정해져 있지 않아요. 끝나면 「점수 반영」 → 「메뉴로」 돌아와서 다음 게임을 골라요. 고르는 동안 참가자 폰은 대기 화면, 큰 화면은 지금 순위가 떠요. 점수를 고칠 일이 생기면 「점수」 탭에서 +1 / −1. 큰 화면은 board.html을 TV에 띄워요.</div></details>
   <div><div class="sec-t">먼저</div>
     ${menuItem('랜덤 숙소 배정', PK.done(ROOMD, now(), 0) ? '결과 보기 · 호실 적기 · 다시 뽑기' : '파친코 · 2인 1실 · 16명 · 참가자 폰에는 입장하면 바로 떠요 (총무 구슬은 여기서)', 'room', true)}</div>
   <div><div class="sec-t">팀 짜기</div>
