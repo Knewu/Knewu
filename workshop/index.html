@@ -428,6 +428,32 @@ function endMvp(players, scores){
   let rank = 0, prev = null; ps.forEach((x, i) => { if (prev === null || x.s !== prev){ rank = i + 1; prev = x.s; } x.rank = rank; });
   return ps;
 }
+// 폭죽: 화면 위에서 색종이가 떨어짐 (누르는 데 방해 안 됨, 4초 뒤 사라짐)
+function confettiBurst(){
+  try{
+    if (window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    if (!document.getElementById('cfCss')){ const st = document.createElement('style'); st.id = 'cfCss';
+      st.textContent = '@keyframes cfFall{0%{transform:translate3d(0,-12vh,0) rotate(0)}100%{transform:translate3d(var(--dx),112vh,0) rotate(var(--rot))}}.cf-wrap{position:fixed;inset:0;pointer-events:none;overflow:hidden;z-index:9999}.cf-wrap i{position:absolute;top:0;display:block;animation:cfFall var(--du) cubic-bezier(.2,.6,.4,1) var(--de) both}';
+      document.head.appendChild(st); }
+    const old = document.querySelector('.cf-wrap'); if (old) old.remove();
+    const w = document.createElement('div'); w.className = 'cf-wrap';
+    const cols = ['#C8452A','#1A6BB8','#A86A12','#1F8A70','#6D4AB8','#E8B923'];
+    let h = '';
+    for (let i = 0; i < 90; i++){
+      const sz = 6 + Math.random() * 8;
+      h += `<i style="left:${(Math.random() * 100).toFixed(1)}%;width:${sz.toFixed(0)}px;height:${(sz * (.4 + Math.random() * .8)).toFixed(0)}px;background:${cols[i % cols.length]};border-radius:${i % 3 ? '2px' : '50%'};--dx:${((Math.random() - .5) * 30).toFixed(0)}vw;--rot:${(360 + Math.random() * 720).toFixed(0)}deg;--du:${(2.2 + Math.random() * 1.6).toFixed(2)}s;--de:${(Math.random() * .9).toFixed(2)}s"></i>`;
+    }
+    w.innerHTML = h; document.body.appendChild(w);
+    setTimeout(() => w.remove(), 5000);
+  }catch(e){}
+}
+// 발표 단계가 1등 공개나 MVP 공개로 바뀐 순간에만 한 번 터뜨림
+let cfLast = '';
+function endFx(step, N){
+  const k = step >= N && N > 0 ? String(step) : '';
+  if (k && k !== cfLast) setTimeout(confettiBurst, 60);
+  cfLast = k;
+}
 // step 0 = 발표 전, 1..N = 꼴찌부터 N팀째까지 공개, N+1 = 개인 MVP 공개
 function endShown(ts, step){ return ts.map((x, i) => i >= ts.length - Math.max(0, Number(step) || 0)); }
 // 10초 맞히기 세 판: 숫자가 보이는 시간이 4초 → 3초 → 2초로 줄어듦. 세 판 오차 합계가 작은 순. 안 누른 판은 오차 10초로 침
@@ -2026,8 +2052,16 @@ function enneaResult(res){
 function endView(){
   const ts = endTeams(cfg, players, scores), N = ts.length, step = Math.max(0, Math.min(N + 1, Number((ST.ev || {}).step) || 0)), shown = endShown(ts, step), my = myTeam();
   const mine = ts.findIndex(x => x.t === my), mineShown = mine >= 0 && shown[mine], allShown = step >= N;
-  const head = step === 0 ? `<div class="center" style="padding:14px 0 6px"><div style="font-size:26px;font-weight:900">게임이 모두 끝났어요</div><div class="muted" style="margin-top:6px">수고하셨습니다! 곧 최종 순위를 발표해요. 큰 화면을 봐 주세요</div></div>`
-    : (mineShown ? `<div class="banner" style="background:${teamColor(my)}">${esc(teamName(cfg, my))} ${ts[mine].rank}등${ts[mine].rank === 1 ? '! 🏆' : ''}</div>` : `<div class="center" style="padding:10px 0"><div style="font-size:22px;font-weight:900">최종 순위 발표 중</div><div class="muted" style="margin-top:4px">${my ? '우리 팀은 아직 안 불렸어요…' : ''}</div></div>`);
+  const mvAll = endMvp(players, scores), top = mvAll.filter(x => x.rank === 1);
+  endFx(step, N);
+  let head;
+  if (step === 0) head = `<div class="center" style="padding:14px 0 6px"><div style="font-size:26px;font-weight:900">게임이 모두 끝났어요</div><div class="muted" style="margin-top:6px">수고하셨습니다! 곧 최종 순위를 발표해요. 큰 화면을 봐 주세요</div></div>`;
+  else if (step > N) head = top.length
+    ? `<div class="banner" id="endTop" style="background:var(--gold)"><div style="font-size:15px;opacity:.9">⭐ 오늘의 개인 MVP</div><div style="margin-top:4px">${top.map(x => esc(fullName(players, x.pid))).join(' · ')}!</div><div style="font-size:15px;margin-top:4px;opacity:.9">${top[0].s}점${top.some(x => x.pid === PID) ? ' · 바로 나!' : ''}</div></div>`
+    : `<div class="banner" id="endTop" style="background:var(--gold)">발표 끝!</div>`;
+  else { const x = ts[N - step];
+    head = `<div class="banner" id="endTop" style="background:${teamColor(x.t)}"><div style="font-size:15px;opacity:.9">${x.rank === 1 ? '🏆 우승' : '방금 발표'}${x.t === my ? ' · 우리 팀!' : ''}</div><div style="margin-top:4px">${x.rank}등 ${esc(teamName(cfg, x.t))}${x.rank === 1 ? '!' : ''}</div><div style="font-size:14px;font-weight:700;margin-top:4px;opacity:.9">${teamMembers(players, x.t).map(p => esc(nm(players[p].name))).join(' · ')} · ${x.s}점</div></div>` +
+      (my && !mineShown ? `<div class="muted center">우리 팀은 아직 안 불렸어요…</div>` : ''); }
   const list = `<div class="card"><div class="sec-t">팀 최종 순위</div>${ts.map((x, i) => shown[i]
     ? `<div class="row"${x.t === my ? ' style="box-shadow:inset 4px 0 0 var(--accent);padding-left:10px"' : ''}><span class="num">${x.rank}</span><span class="dot" style="background:${teamColor(x.t)}"></span><div style="flex:1;min-width:0"><div style="font-weight:900">${esc(teamName(cfg, x.t))}</div><div class="muted" style="font-size:12px">${teamMembers(players, x.t).map(p => esc(fullName(players, p))).join(' · ')}</div></div><b style="font-size:20px">${x.s}점</b></div>`
     : `<div class="row"><span class="num">?</span><span style="flex:1" class="muted">아직 발표 전</span><b class="muted">?</b></div>`).join('')}</div>`;

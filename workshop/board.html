@@ -363,6 +363,32 @@ function endMvp(players, scores){
   let rank = 0, prev = null; ps.forEach((x, i) => { if (prev === null || x.s !== prev){ rank = i + 1; prev = x.s; } x.rank = rank; });
   return ps;
 }
+// 폭죽: 화면 위에서 색종이가 떨어짐 (누르는 데 방해 안 됨, 4초 뒤 사라짐)
+function confettiBurst(){
+  try{
+    if (window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    if (!document.getElementById('cfCss')){ const st = document.createElement('style'); st.id = 'cfCss';
+      st.textContent = '@keyframes cfFall{0%{transform:translate3d(0,-12vh,0) rotate(0)}100%{transform:translate3d(var(--dx),112vh,0) rotate(var(--rot))}}.cf-wrap{position:fixed;inset:0;pointer-events:none;overflow:hidden;z-index:9999}.cf-wrap i{position:absolute;top:0;display:block;animation:cfFall var(--du) cubic-bezier(.2,.6,.4,1) var(--de) both}';
+      document.head.appendChild(st); }
+    const old = document.querySelector('.cf-wrap'); if (old) old.remove();
+    const w = document.createElement('div'); w.className = 'cf-wrap';
+    const cols = ['#C8452A','#1A6BB8','#A86A12','#1F8A70','#6D4AB8','#E8B923'];
+    let h = '';
+    for (let i = 0; i < 90; i++){
+      const sz = 6 + Math.random() * 8;
+      h += `<i style="left:${(Math.random() * 100).toFixed(1)}%;width:${sz.toFixed(0)}px;height:${(sz * (.4 + Math.random() * .8)).toFixed(0)}px;background:${cols[i % cols.length]};border-radius:${i % 3 ? '2px' : '50%'};--dx:${((Math.random() - .5) * 30).toFixed(0)}vw;--rot:${(360 + Math.random() * 720).toFixed(0)}deg;--du:${(2.2 + Math.random() * 1.6).toFixed(2)}s;--de:${(Math.random() * .9).toFixed(2)}s"></i>`;
+    }
+    w.innerHTML = h; document.body.appendChild(w);
+    setTimeout(() => w.remove(), 5000);
+  }catch(e){}
+}
+// 발표 단계가 1등 공개나 MVP 공개로 바뀐 순간에만 한 번 터뜨림
+let cfLast = '';
+function endFx(step, N){
+  const k = step >= N && N > 0 ? String(step) : '';
+  if (k && k !== cfLast) setTimeout(confettiBurst, 60);
+  cfLast = k;
+}
 // step 0 = 발표 전, 1..N = 꼴찌부터 N팀째까지 공개, N+1 = 개인 MVP 공개
 function endShown(ts, step){ return ts.map((x, i) => i >= ts.length - Math.max(0, Number(step) || 0)); }
 // 10초 맞히기 세 판: 숫자가 보이는 시간이 4초 → 3초 → 2초로 줄어듦. 세 판 오차 합계가 작은 순. 안 누른 판은 오차 10초로 침
@@ -1336,6 +1362,7 @@ function build(){
   if (g === 'end'){
     const ts = endTeams(cfg, players, scores), N = ts.length, step = Math.max(0, Math.min(N + 1, Number((ST.ev || {}).step) || 0)), shown = endShown(ts, step), newest = step >= 1 && step <= N ? N - step : -1;
     $('title').textContent = step === 0 ? '게임이 모두 끝났어요' : (step > N ? '오늘의 MVP' : '최종 순위 발표');
+    endFx(step, N);
     if (step === 0) return `<div style="font-size:7vh;font-weight:900;text-align:center">수고하셨습니다!</div><div class="sub" style="font-size:3.4vh;text-align:center">잠시 후 최종 순위를 발표합니다</div>`;
     const mv = endMvp(players, scores).filter(x => x.rank <= 3);
     return `<div style="display:flex;gap:2.4vh;width:100%;align-items:flex-start;justify-content:center"><div style="display:flex;flex-direction:column;gap:1.1vh;flex:1;max-width:96vh">${ts.map((x, i) => shown[i]
