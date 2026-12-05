@@ -149,7 +149,7 @@ const MUGUNG_GRACE = 250;    // 빨간불 받은 직후 봐주는 시간(ms)
 const TUG_SECONDS = 10;
 const COUNTDOWN_MS = 3500;
 const GAME_TITLES = {lobby:'대기', room:'랜덤 숙소 배정', tug:'폰 줄다리기', tug5:'다 같이 줄다리기', nunchi:'눈치게임', mugung:'무궁화 꽃이 피었습니다',
-  ennea:'에니어그램 팀 짜기', bal:'밸런스 팀 짜기', piano:'인간 피아노', draw:'릴레이 캐치마인드', bomb:'폭탄 해체', t10:'10초 맞히기', minor:'소수파 생존', chicken:'풍선 불기', telep:'텔레파시', order:'순서 맞히기', ox:'노동법 O/X', numq:'숫자 감 잡기', clue:'단서 추리', invest:'타임머신 투자'};
+  ennea:'에니어그램 팀 짜기', bal:'밸런스 팀 짜기', piano:'인간 피아노', draw:'릴레이 캐치마인드', bomb:'폭탄 해체', t10:'10초 맞히기', end:'최종 순위 발표', minor:'소수파 생존', chicken:'풍선 불기', telep:'텔레파시', order:'순서 맞히기', ox:'노동법 O/X', numq:'숫자 감 잡기', clue:'단서 추리', invest:'타임머신 투자'};
 const PLAY_GAMES = ['bal','ennea','tug','tug5','nunchi','mugung','piano','draw','bomb','t10','minor','chicken','telep','order','numq','clue','invest','ox'];
 
 function esc(t){ return String(t==null?'':t).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
@@ -415,6 +415,28 @@ function rankT10(alive, data){
   const rows = alive.map(pid => { const v = (data||{})[pid]; const ms = (typeof v==='number') ? v : null; return {pid, ms, err: ms==null ? null : Math.abs(ms - 10000)}; });
   rows.sort((x,y) => (x.err==null) - (y.err==null) || (x.err - y.err));
   let r = 0; rows.forEach(x => x.rank = x.err==null ? null : ++r);
+  return rows;
+}
+// ── 최종 발표: 팀을 점수순으로 세우고(동점은 같은 등수) 꼴찌부터 한 팀씩 공개, 마지막에 개인 MVP
+function endTeams(cfg, players, scores){
+  const ts = teamList(cfg).filter(t => teamMembers(players, t).length).map(t => ({t, s: Number(((scores || {}).team || {})[t]) || 0})).sort((x, y) => y.s - x.s);
+  let rank = 0, prev = null; ts.forEach((x, i) => { if (prev === null || x.s !== prev){ rank = i + 1; prev = x.s; } x.rank = rank; });
+  return ts;
+}
+function endMvp(players, scores){
+  const ps = Object.keys(players || {}).map(pid => ({pid, s: Number(((scores || {}).player || {})[pid]) || 0})).filter(x => x.s > 0).sort((x, y) => y.s - x.s);
+  let rank = 0, prev = null; ps.forEach((x, i) => { if (prev === null || x.s !== prev){ rank = i + 1; prev = x.s; } x.rank = rank; });
+  return ps;
+}
+// step 0 = 발표 전, 1..N = 꼴찌부터 N팀째까지 공개, N+1 = 개인 MVP 공개
+function endShown(ts, step){ return ts.map((x, i) => i >= ts.length - Math.max(0, Number(step) || 0)); }
+// 10초 맞히기 세 판: 숫자가 보이는 시간이 4초 → 3초 → 2초로 줄어듦. 세 판 오차 합계가 작은 순. 안 누른 판은 오차 10초로 침
+const T10_HIDE = [4000, 3000, 2000], T10_MISS = 10000;
+function t10Hide(tt){ return T10_HIDE[Math.max(0, Math.min(T10_HIDE.length, Number((tt || {}).n) || 1) - 1)]; }
+function t10Totals(alive, tot, cnt){
+  const rows = alive.map(pid => ({pid, tot: Number((tot || {})[pid]) || 0, cnt: Number((cnt || {})[pid]) || 0}));
+  rows.sort((x, y) => (y.cnt > 0) - (x.cnt > 0) || x.tot - y.tot);
+  let r = 0; rows.forEach(x => x.rank = x.cnt > 0 ? ++r : null);
   return rows;
 }
 function fmtSec2(ms){ return (Math.max(0, ms)/1000).toFixed(2); }
@@ -1166,12 +1188,21 @@ function investSettle(rd, cashMap, bets){
   });
   return teams;
 }
+// 결과 공개 때 자산마다 한 줄 설명 (왜 올랐나·내렸나). 배수는 원화 기준이라 환율 얘기가 섞임
+const INVEST_WHY = [
+  {apt: '강남 개발과 8학군, 86~88년 3저 호황과 올림픽 전후로 집값이 뛰었다', stk: '저유가·저금리·저달러 3저 호황. 1989년에 종합주가지수가 처음 1000을 넘었다', aapl: '1984년 매킨토시를 냈지만 85년에 잡스가 쫓겨나는 등 부침이 있었다', dep: '금리가 16%대에서 10%로 내려왔지만 복리로 10년이면 2.6배', gold: '1980년 초 사상 최고가를 찍은 뒤 고금리와 강달러에 20년 하락이 시작됐다'},
+  {dep: '10%대 금리에 외환위기 때는 20%대까지 올랐다. 가만히 넣어 둔 게 1등', apt: '분당·일산 등 신도시 200만 호 공급으로 10년 내내 잠잠했고 외환위기 때 급락했다 회복', aapl: '윈도95에 밀려 파산 직전까지 가서 달러로는 30% 빠졌다. 환율이 716원에서 1,260원이 돼 원화로는 본전', gold: '달러로는 30% 떨어졌는데 환율이 올라 원화로는 조금 남았다', stk: '1989년 고점 뒤 내리막, 97년 외환위기, 99년 IT 거품 뒤 2000년에 다시 반토막'},
+  {aapl: '2001년 아이팟, 2007년 아이폰, 2010년 아이패드. 망한다던 회사가 39배', sec: '반도체와 휴대폰에서 세계 1위권으로 올라섰다', gold: '9·11과 금융위기, 달러 약세로 272달러에서 1,421달러까지', apt: '2001~2006년 저금리와 강남 재건축 붐. 2억 5,000만 원이 11억 원이 됐다', dep: '금리가 4~5%대로 내려와 10년에 1.5배'},
+  {aapl: '아이폰 생태계로 2020년 시가총액 2조 달러를 넘었다', ndq: '빅테크 독주에 코로나 때 풀린 돈이 더해졌다', sec: '반도체 슈퍼사이클과 2018년 액면분할, 2020년 동학개미로 8만 전자', apt: '2013년까지 내리다가 2017~2020년에 급등해 21억 원', gold: '2011년 고점 뒤 긴 조정을 거쳐 2020년 코로나 때 다시 올랐다'},
+  {aapl: '등락은 있었지만 꾸준히 올라 354달러. 환율도 1,086원에서 1,325원으로 올랐다', btc: '2022년에 1만 6,000달러까지 빠졌다가 현물 ETF 승인 뒤 급등, 올해 조정을 받아 6만 달러 선', sec: '2022~23년 반도체 불황에 5만 전자까지 갔다가 AI 메모리 붐으로 19만 원대', gold: '각국 중앙은행이 사들이며 2025년 말 4,300달러대까지 갔다가 올해 조정', tsla: '2021년 급등, 2022년 65% 급락을 오가며 결국 2.1배', apt: '2021년 고점, 금리 인상기 조정, 2025년 43억 신고가 뒤 재건축 분담금 문제로 34억 원대'}
+];
 function investRevealHtml(rd, res, cfg, myT){
+  const why = INVEST_WHY[INVEST_ROUNDS.indexOf(rd)] || {};
   const ms = rd.assets.slice().sort((a, b) => b.m - a.m), top = Math.min(ms[0].m, 40);
   const ids = Object.keys(res || {}).map(Number).sort((a, b) => res[b].after - res[a].after);
-  return `<div class="card"><div class="sec-t">${esc(rd.to)} 결과</div>${ms.map(x => `<div class="row"><span style="flex:1;font-weight:700">${esc(x.n)}</span>
+  return `<div class="card"><div class="sec-t">${esc(rd.to)} 결과</div>${ms.map(x => `<div class="row" style="flex-wrap:wrap"><span style="flex:1;font-weight:700">${esc(x.n)}</span>
       <span style="width:34%;height:10px;border-radius:5px;background:var(--line);overflow:hidden"><span style="display:block;height:100%;width:${Math.max(3, Math.min(100, x.m / top * 100))}%;background:${x.m >= 1 ? 'var(--gold)' : 'var(--accent)'}"></span></span>
-      <span style="width:76px;text-align:right;font-weight:900;color:${x.m >= 1 ? 'var(--gold)' : 'var(--accent)'}">${fmtMult(x.m)}</span></div>`).join('')}</div>
+      <span style="width:76px;text-align:right;font-weight:900;color:${x.m >= 1 ? 'var(--gold)' : 'var(--accent)'}">${fmtMult(x.m)}</span>${why[x.k] ? `<div class="muted" style="flex-basis:100%;font-size:.86em;margin-top:2px;line-height:1.45">${esc(why[x.k])}</div>` : ''}</div>`).join('')}</div>
     <div class="card"><div class="sec-t">팀 자산</div>${ids.map((t, i) => `<div class="row" style="align-items:flex-start${Number(myT) === t ? ';box-shadow:inset 4px 0 0 var(--accent);padding-left:10px' : ''}"><span class="num">${i + 1}</span><span class="dot" style="background:${teamColor(t)};margin-top:6px"></span>
       <div style="flex:1"><div style="font-weight:700">${esc(teamName(cfg, t))}</div><div class="muted" style="margin-top:2px">${rd.assets.filter(x => res[t].a && res[t].a[x.k]).map(x => esc(x.n.split(' ')[0]) + ' ' + fmtWon(res[t].a[x.k])).concat(res[t].left ? ['현금 ' + fmtWon(res[t].left)] : []).join(' · ') || '투자 안 함'}</div></div>
       <div style="text-align:right"><div style="font-weight:900">${fmtWon(res[t].after)}</div><div class="muted">${fmtWon(res[t].before)}에서</div></div></div>`).join('')}</div>`;
@@ -1425,7 +1456,8 @@ function renderHeader(){
   if (!m){ chip.style.display = 'none'; return; }
   chip.style.display = '';
   const t = Number(m.team)||0;
-  chip.textContent = m.name + (t ? ' · ' + teamName(cfg, t) : '');
+  chip.textContent = m.name + (t ? ' · ' + teamName(cfg, t) : '') + ' ▾';
+  chip.style.cursor = 'pointer'; chip.onclick = relogin;
   chip.style.background = t ? teamColor(t) : '#E5E1D8';
   chip.style.color = t ? '#fff' : '#1A2332';
 }
@@ -1448,8 +1480,9 @@ function screenKeyNow(){
   if (g === 'piano') return ['piano', r, myTeam(), pianoMine()].join('|');
   if (g === 'draw') return ['draw', r, myTeam(), JSON.stringify(cfg.teamNames||{})].join('|');
   if (g === 'bomb') return ['bomb', r, myTeam(), bombRole(), teamMembers(players, myTeam()).join(',')].join('|');
-  if (g === 't10') return ['t10', r, inAlive()].join('|');
+  if (g === 't10') return ['t10', r, inAlive(), (ST.tt || {}).n, (ST.tt || {}).done ? 1 : 0].join('|');
   if (TQ_GAMES.includes(g)){ const q = ST.q, t = myTeam(); return ['tq', g, r, q ? q.n : 0, !!(q && q.closed), t, !!(q && g === 'clue' && ((play||{})['q' + q.n]||{})['t' + t])].join('|'); }
+  if (g === 'end') return 'end|' + JSON.stringify([(ST.ev || {}).step || 0, scores, cfg, players]);
   if (g === 'ox'){ const v = ST.ox || {}; return ['ox', r, v.step, v.rv, myTeam()].join('|'); }
   if (g === 'invest'){ const v = ST.inv || {}; return ['inv', r, v.r, v.step, myTeam(), JSON.stringify((v.cash||{})[myTeam()]||0)].join('|'); }
   if (g === 'minor') return ['minor', r, inAlive(), (ST.q||{}).n, !!(ST.q||{}).closed].join('|');
@@ -1481,6 +1514,7 @@ function buildScreen(){
   if (TQ_GAMES.includes(g)) return tqView();
   if (g === 'invest') return investView();
   if (g === 'ox') return oxView();
+  if (g === 'end') return endView();
   if (g === 'minor') return minorView();
   if (g === 'chicken') return chickenView();
   return lobbyView();
@@ -1531,6 +1565,16 @@ function pickView(){
     <div class="g-pad"><div class="g-sec">상임위원 16명</div><div class="g-grid">${cells}</div>
     <div class="g-note" id="joinMsg">${taken ? '이미 들어와 있는 직책이에요. 본인이면 이어서 들어가세요.' : '잘못 골랐으면 다른 직책을 다시 누르면 돼요.'}</div>
     <button class="g-enter" id="gStart" style="margin-top:auto" ${pickRole ? '' : 'disabled'}>${pickRole ? pickRole + (taken ? ' · 이어서 들어가기' : ' · 들어가기') : '직책을 골라 주세요'}</button></div>`;
+}
+// 직책을 잘못 골랐을 때: 상단의 내 이름을 누르면 직책 고르기로 돌아감
+async function relogin(){
+  const m = me(); if (!m) return;
+  if (!confirm('직책을 다시 고를까요?\n\n지금은 「' + nm(m.name) + '」(으)로 들어와 있어요.\n확인을 누르면 직책 고르기 화면으로 돌아가요.')) return;
+  const old = PID, t = Number(m.team) || 0, sc = Number((scores.player || {})[old]) || 0;
+  PID = ''; localStorage.removeItem('ws26_pid'); pickRole = '';
+  // 아무 기록도 없는(팀·점수·방 배정 없음) 잘못 고른 직책은 자리에서 지워 줌. 기록이 있으면 남겨 둬서 본인이 이어서 들어올 수 있게
+  try{ if (!t && !sc && PK.roomOf(ROOMD, m.name) < 0){ await set(R('presence/' + old), null); await set(R('players/' + old), null); } else { await set(R('presence/' + old), 0); } }catch(e){}
+  screenKey = ''; render();
 }
 async function join(v){
   v = String(v || '').trim(); if (!v) return;
@@ -1695,7 +1739,7 @@ const RULES = {
   piano: ['팀원마다 색 버튼이 하나씩 생겨요', '화면 순서대로 자기 색 차례에 누르기', '한 번 틀리면 처음부터 · 먼저 끝낸 팀이 1등'],
   draw: ['그리는 팀은 한 명씩 몇 초씩 이어서 그려요', '다른 팀은 보면서 정답을 입력', '먼저 맞힌 팀 +2, 그린 팀도 +1'],
   bomb: ['팀마다 한 명만 폭탄을 봐요', '나머지는 매뉴얼을 보고 말로 해체 방법을 알려줘요', '전선·버튼·기호 3단계 · 실수 3번이면 펑'],
-  t10: ['시작하면 시계가 돌아가요', '4초 뒤에 숫자가 사라져요', '감으로 딱 10초에 멈추기 · 가장 가까운 사람이 1등'],
+  t10: ['시작하면 시계가 돌아가다 숫자가 사라져요 · 감으로 딱 10초에 멈추기', '세 판 해요 · 숫자가 보이는 시간이 4초 → 3초 → 2초로 줄어요', '세 판 오차 합계가 가장 작은 사람이 1등 · 개인 점수'],
   minor: ['둘 중 하나를 골라요', '적게 고른 쪽만 살아남아요 (동점이면 모두 생존)', '안 고르면 탈락 · 끝까지 살아남기'],
   chicken: ['풍선이 커지면서 점수가 올라가요 · 3~12초 사이에 터져요', '「그만 불기!」를 누르면 그 점수 확정 · 못 멈추고 터지면 0점', '3판 합산 · 위험도 게이지를 보고 버틸지 정해요']
 };
@@ -1976,6 +2020,20 @@ function enneaResult(res){
     <div class="card"><div class="gl"><span class="gold">우리 팀 구성</span><span class="muted">${comp.map((n,c) => CENTER_NAMES[c] + ' ' + n).join(' · ')}</span></div>
     ${mem.map(p => { const x = types[p] || {}; return `<div class="row"><span style="flex:1;font-weight:700">${esc(fullName(players,p))}${p===PID?' (나)':''}</span>
       <span class="muted">${x.t ? x.t + '번 ' + ENNEA_TYPES[x.t].n + ' · ' + CENTER_NAMES[x.c] : '유형 없음'}</span></div>`; }).join('')}</div>`;
+}
+
+// ── 최종 순위 발표
+function endView(){
+  const ts = endTeams(cfg, players, scores), N = ts.length, step = Math.max(0, Math.min(N + 1, Number((ST.ev || {}).step) || 0)), shown = endShown(ts, step), my = myTeam();
+  const mine = ts.findIndex(x => x.t === my), mineShown = mine >= 0 && shown[mine], allShown = step >= N;
+  const head = step === 0 ? `<div class="center" style="padding:14px 0 6px"><div style="font-size:26px;font-weight:900">게임이 모두 끝났어요</div><div class="muted" style="margin-top:6px">수고하셨습니다! 곧 최종 순위를 발표해요. 큰 화면을 봐 주세요</div></div>`
+    : (mineShown ? `<div class="banner" style="background:${teamColor(my)}">${esc(teamName(cfg, my))} ${ts[mine].rank}등${ts[mine].rank === 1 ? '! 🏆' : ''}</div>` : `<div class="center" style="padding:10px 0"><div style="font-size:22px;font-weight:900">최종 순위 발표 중</div><div class="muted" style="margin-top:4px">${my ? '우리 팀은 아직 안 불렸어요…' : ''}</div></div>`);
+  const list = `<div class="card"><div class="sec-t">팀 최종 순위</div>${ts.map((x, i) => shown[i]
+    ? `<div class="row"${x.t === my ? ' style="box-shadow:inset 4px 0 0 var(--accent);padding-left:10px"' : ''}><span class="num">${x.rank}</span><span class="dot" style="background:${teamColor(x.t)}"></span><div style="flex:1;min-width:0"><div style="font-weight:900">${esc(teamName(cfg, x.t))}</div><div class="muted" style="font-size:12px">${teamMembers(players, x.t).map(p => esc(fullName(players, p))).join(' · ')}</div></div><b style="font-size:20px">${x.s}점</b></div>`
+    : `<div class="row"><span class="num">?</span><span style="flex:1" class="muted">아직 발표 전</span><b class="muted">?</b></div>`).join('')}</div>`;
+  const mv = endMvp(players, scores).filter(x => x.rank <= 3);
+  const mvp = step > N ? `<div class="card"><div class="sec-t">개인 MVP</div>${mv.length ? mv.map(x => `<div class="row"${x.pid === PID ? ' style="box-shadow:inset 4px 0 0 var(--accent);padding-left:10px"' : ''}><span class="num">${x.rank}</span><span style="flex:1;font-weight:900">${esc(fullName(players, x.pid))}${x.pid === PID ? ' (나)' : ''}</span><b>${x.s}점</b></div>`).join('') : '<div class="muted">개인 점수가 없어요</div>'}</div><div class="center muted" style="padding:8px 0">오늘 수고 많으셨습니다!</div>` : (allShown ? `<div class="muted center">이어서 개인 MVP를 발표해요</div>` : '');
+  return head + list + mvp + `<div class="card" style="display:flex;justify-content:space-between;align-items:center"><span style="font-weight:700">내 개인 점수</span><b style="font-size:22px">${Number((scores.player || {})[PID]) || 0}</b></div>`;
 }
 
 // ── 노동법 O/X
@@ -2350,14 +2408,21 @@ function tickBomb(){
 
 // ── 10초 맞히기
 function t10View(){
-  if (!inAlive()) return `<div class="grow"><div style="font-size:24px;font-weight:900">관전 중</div><div class="muted center">시작 뒤에 들어와서 이번 판은 구경해요</div></div>`;
-  return `<div class="grow"><div class="muted" id="tHint">숫자는 4초 뒤에 사라져요</div><div class="big" id="tNum" style="font-size:88px">0.00</div>
+  const tt = ST.tt || {n: 1, of: 1}, top = `<div class="center" style="font-weight:900">${tt.n} / ${tt.of || 1}판 · 숫자는 ${t10Hide(tt) / 1000}초 뒤에 사라져요</div>`;
+  if (!inAlive()) return top + `<div class="grow"><div style="font-size:24px;font-weight:900">관전 중</div><div class="muted center">시작 뒤에 들어와서 이번 판은 구경해요</div></div>`;
+  if (tt.done){
+    const v = (tt.last || {})[PID], tot = Number((tt.tot || {})[PID]) || 0;
+    return top + `<div class="grow" style="gap:8px"><div class="muted">이번 판 내 기록</div><div class="big" style="font-size:72px">${typeof v === 'number' ? fmtSec2(v) : '안 누름'}</div>
+      <div style="font-size:20px;font-weight:900">${typeof v === 'number' ? '오차 ' + fmtSec2(Math.abs(v - 10000)) + '초' : '오차 10초로 쳐요'} · 합계 ${fmtSec2(tot)}초</div></div>
+      <div class="muted center">사회자가 다음 판을 시작해요 · 다음은 ${T10_HIDE[tt.n] / 1000}초만 보여요</div>`;
+  }
+  return top + `<div class="grow"><div class="muted" id="tHint">숫자는 ${t10Hide(tt) / 1000}초 뒤에 사라져요</div><div class="big" id="tNum" style="font-size:88px">0.00</div>
     <div id="tMine" style="font-size:20px;font-weight:900;min-height:28px"></div></div>
-    <button class="btn huge" id="tBtn">멈춰!</button><div class="muted center">감으로 딱 10.00초에 누르세요 · 가장 가까운 사람이 1등</div>`;
+    <button class="btn huge" id="tBtn">멈춰!</button><div class="muted center">감으로 딱 10.00초에 누르세요 · 세 판 오차 합계가 가장 작은 사람이 1등</div>`;
 }
 function onT10Press(e){
   e.preventDefault();
-  if (!isLive() || now() < ST.startAt || L.pressed || !inAlive()) return;
+  if (!isLive() || now() < ST.startAt || L.pressed || !inAlive() || (ST.tt || {}).done) return;
   L.pressed = true; L.t10 = now() - ST.startAt;
   set(R('play/t10/' + ST.round + '/' + PID), Math.round(L.t10));
   tickT10();
@@ -2368,7 +2433,7 @@ function tickT10(){
   const mine = typeof play[PID] === 'number' ? play[PID] : (L.pressed ? L.t10 : null);
   if (mine != null){ n.textContent = fmtSec2(mine); $('tMine').textContent = '오차 ' + fmtSec2(Math.abs(mine - 10000)) + '초'; $('tHint').textContent = '내 기록'; }
   else if (t < ST.startAt) n.textContent = '0.00';
-  else n.textContent = el < 4000 ? fmtSec2(el) : '?.??';
+  else n.textContent = el < t10Hide(ST.tt) ? fmtSec2(el) : '?.??';
   const b = $('tBtn'); if (b) b.disabled = mine != null || t < ST.startAt;
 }
 
@@ -2434,9 +2499,12 @@ function tickTq(){
   if (od){
     const s = subs['t' + t], over = now() > q.closeAt, h = orderListHtml(q, s ? s.o : '', {move: !over});
     if (od.dataset.h !== h){ od.dataset.h = h; od.innerHTML = h; }
-    const m = s ? '우리 팀 답으로 저장됨 (' + (s.by || '') + ') · 마감 전까지 바꿀 수 있어요' : '아직 제출 전이에요. 옮기거나 「이 순서로 제출」을 눌러야 답이 돼요';
+    const m = s ? '✓ 우리 팀 답으로 제출됐어요 (' + (s.by || '') + ') · 마감 전까지 바꿀 수 있어요' : '아직 제출 전이에요. 옮기거나 「이 순서로 제출」을 눌러야 답이 돼요';
     if (mine && mine.textContent !== m) mine.textContent = m;
-    const sb = $('tqOrdSend'); if (sb) sb.disabled = over;
+    const sb = $('tqOrdSend');
+    if (sb){ sb.disabled = over; const lb = s ? '✓ 제출됨 · 옮기면 자동으로 다시 저장돼요' : '이 순서로 제출'; if (sb.textContent !== lb) sb.textContent = lb;
+      sb.style.background = s ? 'var(--line)' : ''; sb.style.color = s ? 'var(--sub)' : ''; }
+    const box = od.parentElement; if (box) box.style.border = s ? '2px solid #1F8A70' : '';
     return;
   }
   if (mine){
@@ -2615,9 +2683,9 @@ function resultView(){
       <div class="muted center">그린 팀: ${esc(teamName(cfg,res.team))}</div>`;
   } else if (res.kind === 't10' || res.kind === 'chicken'){
     const rows = asList(res.rows);
-    body = `<div class="banner" style="background:var(--gold)">${rows[0] && rows[0].rank ? esc(rows[0].name) + ' 1등!' : '1등 없음'}</div>
+    body = `<div class="banner" style="background:var(--gold)">${rows[0] && rows[0].rank ? esc(nm(rows[0].name)) + ' 1등!' : '1등 없음'}</div>
       <div class="card">${rows.map(r => `<div class="row"><span class="num">${r.rank || '-'}</span><span style="flex:1;font-weight:700">${esc(nm(r.name))}${r.pid===PID?' (나)':''}</span>
-      <span class="muted">${res.kind === 't10' ? (r.ms != null ? fmtSec2(r.ms) + '초' : '안 누름') : (r.v ? r.v + '점' : '펑 0점')}</span></div>`).join('')}</div>`;
+      <span class="muted">${res.kind === 't10' ? (r.rank ? '오차 합계 ' + fmtSec2(r.tot) + '초' : '안 누름') : (r.v ? r.v + '점' : '펑 0점')}</span></div>`).join('')}</div>`;
   } else if (res.kind === 'tq'){
     const rows = asList(res.rows), w = rows[0];
     body = `<div class="banner" style="background:${w && w.total > 0 ? teamColor(w.team) : 'var(--ivory)'}">${w && w.total > 0 ? esc(teamName(cfg, w.team)) + (res.game === 'invest' ? ' 최고 부자!' : ' 1등!') : '점수 없음'}</div><div class="card">${tqRankHtml(rows, cfg, tqFmt(res.game))}</div>`;
