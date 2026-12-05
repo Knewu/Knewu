@@ -149,8 +149,8 @@ const MUGUNG_GRACE = 250;    // 빨간불 받은 직후 봐주는 시간(ms)
 const TUG_SECONDS = 10;
 const COUNTDOWN_MS = 3500;
 const GAME_TITLES = {lobby:'대기', room:'랜덤 숙소 배정', tug:'폰 줄다리기', nunchi:'눈치게임', mugung:'무궁화 꽃이 피었습니다',
-  ennea:'에니어그램 팀 짜기', bal:'밸런스 팀 짜기', piano:'인간 피아노', draw:'릴레이 캐치마인드', bomb:'폭탄 해체', t10:'10초 맞히기', minor:'소수파 생존', chicken:'풍선 불기', telep:'텔레파시', numq:'숫자 감 잡기', clue:'단서 추리', invest:'타임머신 투자'};
-const PLAY_GAMES = ['bal','ennea','tug','nunchi','mugung','piano','draw','bomb','t10','minor','chicken','telep','numq','clue','invest'];
+  ennea:'에니어그램 팀 짜기', bal:'밸런스 팀 짜기', piano:'인간 피아노', draw:'릴레이 캐치마인드', bomb:'폭탄 해체', t10:'10초 맞히기', minor:'소수파 생존', chicken:'풍선 불기', telep:'텔레파시', order:'순서 맞히기', numq:'숫자 감 잡기', clue:'단서 추리', invest:'타임머신 투자'};
+const PLAY_GAMES = ['bal','ennea','tug','nunchi','mugung','piano','draw','bomb','t10','minor','chicken','telep','order','numq','clue','invest'];
 
 function esc(t){ return String(t==null?'':t).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
 function teamName(cfg, t){ return (cfg && cfg.teamNames && cfg.teamNames[t]) || DEFAULT_TEAM_NAMES[t] || '미배정'; }
@@ -952,8 +952,8 @@ const PK = (() => {
 
 
 // ───────── 팀이 머리 맞대는 문제 3종: 텔레파시 · 숫자 감 잡기 · 단서 추리
-const TQ_GAMES = ['telep', 'numq', 'clue'];
-const TQ_SECS = {telep: 20, numq: 40};
+const TQ_GAMES = ['telep', 'order', 'numq', 'clue'];
+const TQ_SECS = {telep: 20, numq: 40, order: 60};
 const CLUE_STEP = 8000, CLUE_TAIL = 12000;
 const TELEP_PRESETS = ['회식 메뉴 하면?', '여름 휴가지 하면?', '라면에 넣는 것 하나만?', '겨울 간식 하면?', '빨간색 하면 떠오르는 것?', '우리나라 대표 산은?',
   '노동조합 하면 떠오르는 단어?', '전기 하면 떠오르는 단어?', '치킨은 무슨 맛?', '워크숍 하면 떠오르는 것?', '한국 대표 음식 하나만?', '월요일 아침 하면 떠오르는 것?'];
@@ -1019,6 +1019,33 @@ function judgeClue(teamIds, subs, q){
   });
   return out;
 }
+// 순서 맞히기: 항목은 정답 순서대로 적어 둠 (v = 공개 때 보여 줄 값)
+const ORDER_PRESETS = [
+  {q: '조합 80년의 큰 사건, 오래된 순으로', lv: '쉬움', lo: '가장 오래된 일', hi: '가장 최근 일', items: [
+    ['경전자치노동조합 결성', '1946'], ['전기 3사 통합, 한국전력노동조합으로 재결성', '1961'], ['김시자 열사 분신', '1996'], ['발전 부문 분리', '2001'], ['전국전력산업노동조합연맹 출범', '2023']]},
+  {q: '1970~80년대, 일어난 순으로', lv: '중상', lo: '가장 먼저', hi: '가장 나중', items: [
+    ['순직사원 위령탑 건립', '1974'], ['창립기념일을 1946년으로 변경', '1978'], ['신군부 정화조치로 위원장 퇴진', '1980'], ['위령탑 청평 호명호반으로 이전', '1986'], ['정년 58세 연장', '1987']]},
+  {q: '숫자만 보고 작은 순으로', lv: '어려움', lo: '가장 작은 숫자', hi: '가장 큰 숫자', items: [
+    ['창립 때 모인 인원', '30여 명'], ['1985년 지부 수', '51개'], ['2000년 첫 직선 위원장 지지율', '83%'], ['1961년 재결성 첫해 분회 수', '88개'], ['2026년 지회 수', '290개']]}
+];
+// 처음 보여 줄 순서: 어느 항목도 제자리에 없게 (안 건드리면 0점)
+const ORDER_SHOW = ['20413', '34102', '43021', '14320'];
+function orderStr(o, n){ const s = String(o == null ? '' : o); if (s.length !== n) return ''; const seen = {}; for (const c of s){ const k = Number(c); if (!(k >= 0 && k < n) || seen[c]) return ''; seen[c] = 1; } return s; }
+function orderMove(o, pos, d){ const a = String(o).split(''), j = pos + d; if (pos < 0 || pos >= a.length || j < 0 || j >= a.length) return a.join(''); const x = a[pos]; a[pos] = a[j]; a[j] = x; return a.join(''); }
+// 제자리에 놓은 항목 하나당 1점
+function judgeOrder(teamIds, subs, n){
+  const out = {};
+  teamIds.forEach(t => { const s = (subs || {})['t' + t], o = s ? orderStr(s.o, n) : '';
+    const marks = o ? o.split('').map((c, k) => Number(c) === k) : [];
+    out[t] = {o, by: s ? (s.by || '') : '', ok: marks.filter(Boolean).length, marks, pts: marks.filter(Boolean).length}; });
+  return out;
+}
+function orderListHtml(q, o, opt){
+  const items = asList(q.items), vals = asList(q.vals), n = items.length, ord = orderStr(o, n) || orderStr(q.show, n) || items.map((_, i) => i).join('');
+  return ord.split('').map((c, k) => { const i = Number(c);
+    return `<div class="row" style="gap:8px"><span class="num">${k + 1}</span><span style="flex:1;font-weight:700">${esc(items[i])}${opt && opt.vals ? ` <span class="muted">${esc(vals[i] || '')}</span>` : ''}</span>
+      ${opt && opt.move ? `<button class="sm" data-om="${k}" data-d="-1" ${k === 0 ? 'disabled' : ''} aria-label="위로">▲</button><button class="sm" data-om="${k}" data-d="1" ${k === n - 1 ? 'disabled' : ''} aria-label="아래로">▼</button>` : ''}</div>`; }).join('');
+}
 function tqRank(tally, teamIds){
   const rows = teamIds.map(t => ({team: t, total: Number((tally || {})[t]) || 0})).sort((a, b) => b.total - a.total);
   let rank = 0, prev = null;
@@ -1034,6 +1061,8 @@ function tqRevealHtml(g, q, cfg, myT){
     <span style="font-weight:900;color:var(--gold)">+${res[t].pts || 0}</span></div>`;
   if (g === 'telep') return `<div class="card center"><div class="muted">질문</div><div style="font-size:22px;font-weight:900">${esc(q.text)}</div></div>
     <div class="card">${ids.map(t => row(t, '일치 ' + res[t].best + '/' + res[t].size, asList(res[t].groups).map(x => esc(x.a) + (x.n > 1 ? ' ×' + x.n : '')).join(' · ') || '답 없음')).join('')}</div>`;
+  if (g === 'order') return `<div class="card"><div class="center muted">${esc(q.text)} · 정답</div>${orderListHtml(q, asList(q.items).map((_, i) => i).join(''), {vals: true})}</div>
+    <div class="card">${ids.map(t => row(t, res[t].o ? res[t].ok + '개 맞음' : '답 없음', res[t].o ? asList(res[t].marks).map(m => m ? '⭕' : '❌').join(' ') : '')).join('')}</div>`;
   if (g === 'numq') return `<div class="card center"><div class="muted">${esc(q.text)}</div><div style="font-size:38px;font-weight:900">${Number(q.ans).toLocaleString()}<span style="font-size:18px"> ${esc(q.unit || '')}</span></div></div>
     <div class="card">${ids.map(t => row(t, res[t].v == null ? '답 없음' : Number(res[t].v).toLocaleString() + ' ' + esc(q.unit || ''), res[t].v == null ? '' : '차이 ' + Number(res[t].diff).toLocaleString())).join('')}</div>`;
   return `<div class="card center"><div class="muted">정답</div><div style="font-size:38px;font-weight:900">${esc(q.ans)}</div></div>
@@ -1505,6 +1534,7 @@ function lobbyView(){
 const RULES = {
   invest: ['1980년 말로 돌아가요 · 팀마다 2,200만 원(은마아파트 34평 한 채 값)으로 시작', '아파트·주식·금·예금에 나눠 넣으면 10년 뒤 결과로 돈이 불어나요', '5번 반복해서 지금(2026년) 제일 부자인 팀이 승리 · 팀원 누구나 금액을 고칠 수 있어요'],
   telep: ['질문이 뜨면 각자 답을 써요 · 상의 금지!', '같은 답을 쓴 팀원이 많을수록 점수', '20초 안에 제출 · 마감 전까지 고칠 수 있어요'],
+  order: ['항목 5개를 팀끼리 상의해서 순서대로 줄 세워요', '▲▼로 옮기면 팀원 화면에도 바로 바뀌어요 · 팀에서 아무나', '제자리에 놓은 항목 하나당 1점 · 60초'],
   numq: ['숫자 문제가 나와요 · 팀끼리 상의하세요', '팀에서 아무나 한 명이 팀 답을 입력 (고칠 수 있어요)', '정답에 가장 가까운 팀부터 3·2·1점'],
   clue: ['단서가 8초마다 하나씩 열려요 · 팀끼리 상의하세요', '빨리 맞힐수록 큰 점수 (첫 단서 5점 → 마지막 1점)', '답은 팀당 딱 한 번! 틀리면 0점'],
   room: ['2인 1실 · 구슬 두 개가 한 방에 떨어져요', '버튼을 누르면 내 구슬이 떨어져요', '어느 방에 떨어질지는 구슬 마음 · 가운데가 로얄'],
@@ -2105,6 +2135,13 @@ function tqView(){
   const head = `<div class="center muted">${q ? q.n + '번째 문제' : GAME_TITLES[g]}${t ? ' · 우리 팀 ' + (Number(tally[t])||0) + '점' : ''}</div>`;
   if (!q) return head + `<div class="grow"><div style="font-size:22px;font-weight:900">곧 첫 문제</div><div class="muted center">${RULES[g][0]}</div></div>`;
   if (q.closed) return head + tqRevealHtml(g, q, cfg, t) + `<div class="muted center">사회자가 다음 문제를 열면 바뀌어요</div>`;
+  if (g === 'order'){
+    const oc = `<div class="card center"><div class="muted">팀끼리 상의해서 순서대로 줄 세우기</div><div style="font-size:22px;font-weight:900;margin-top:4px">${esc(q.text)}</div></div>`;
+    const tmr = `<div class="big gold" id="tqTime" style="font-size:44px"></div>`;
+    if (!t) return head + oc + tmr + `<div class="card">${orderListHtml(q, '', {})}</div><div class="muted center">팀이 없어서 구경 중이에요</div>`;
+    return head + oc + tmr + `<div class="card"><div class="muted center" style="margin-bottom:4px">▲ 위 = ${esc(q.lo || '먼저')}</div><div id="tqOrd"></div><div class="muted center" style="margin-top:4px">▼ 아래 = ${esc(q.hi || '나중')}</div></div>
+      <button class="btn" id="tqOrdSend">이 순서로 제출</button><div class="muted center" id="tqMine" style="min-height:22px"></div>`;
+  }
   const qcard = g === 'clue' ? `<div class="card"><div class="sec-t">단서</div><div id="tqClues"></div></div>`
     : `<div class="card center"><div class="muted">${g === 'telep' ? '상의 금지! 팀원과 같은 답을 쓰면 점수' : '팀끼리 상의해서 숫자 하나'}</div><div style="font-size:24px;font-weight:900;margin-top:4px">${esc(q.text)}</div></div>`;
   const timer = `<div class="big gold" id="tqTime" style="font-size:52px"></div>`;
@@ -2117,6 +2154,15 @@ function tqView(){
     <button class="btn" id="tqSend">${bt}</button><div class="muted center" id="tqMine" style="min-height:22px"></div>`;
 }
 function bindTq(){
+  const ord = $('tqOrd');
+  if (ord){
+    const put = fn => { const g = ST.game, q = ST.q, t = myTeam(); if (g !== 'order' || !q || q.closed || !t || now() > q.closeAt) return;
+      const n = asList(q.items).length, cur = orderStr((tqSubs()['t' + t] || {}).o, n) || orderStr(q.show, n);
+      set(R('play/order/' + ST.round + '/q' + q.n + '/t' + t), {o: fn(cur), by: me().name}); };
+    ord.onclick = e => { const b = e.target.closest('[data-om]'); if (!b || b.disabled) return; put(cur => orderMove(cur, Number(b.dataset.om), Number(b.dataset.d))); };
+    $('tqOrdSend').onclick = () => put(cur => cur);
+    tickTq(); return;
+  }
   const b = $('tqSend'), inp = $('tqIn'); if (!b || !inp) { tickTq(); return; }
   const send = () => {
     const g = ST.game, q = ST.q, t = myTeam(); if (!q || q.closed || !t || now() > q.closeAt) return;
@@ -2140,6 +2186,15 @@ function tickTq(){
     const h = all.map((c, i) => `<div class="row"><span class="num">${i + 1}</span><span style="flex:1;font-weight:700${i < k ? '' : ';opacity:.3'}">${i < k ? esc(c) : '?'}</span><span class="muted">${all.length - i}점</span></div>`).join('');
     if (cl.dataset.h !== h){ cl.dataset.h = h; cl.innerHTML = h; } }
   const mine = $('tqMine'), t = myTeam(), subs = tqSubs();
+  const od = $('tqOrd');
+  if (od){
+    const s = subs['t' + t], over = now() > q.closeAt, h = orderListHtml(q, s ? s.o : '', {move: !over});
+    if (od.dataset.h !== h){ od.dataset.h = h; od.innerHTML = h; }
+    const m = s ? '우리 팀 답으로 저장됨 (' + (s.by || '') + ') · 마감 전까지 바꿀 수 있어요' : '아직 제출 전이에요. 옮기거나 「이 순서로 제출」을 눌러야 답이 돼요';
+    if (mine && mine.textContent !== m) mine.textContent = m;
+    const sb = $('tqOrdSend'); if (sb) sb.disabled = over;
+    return;
+  }
   if (mine){
     let m = '';
     if (g === 'telep'){ const v = subs[PID] || (L.tqQ === q.n ? L.tq : ''); m = v ? '내 답: ' + v + ' (마감 전까지 고칠 수 있어요)' : ''; }
