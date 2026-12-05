@@ -92,6 +92,10 @@ function teamName(cfg, t){ return (cfg && cfg.teamNames && cfg.teamNames[t]) || 
 function teamColor(t){ return TEAM_COLORS[t] || '#2C4176'; }
 function teamCount(cfg){ const n = cfg && Number(cfg.teamCount); return (n===3 || n===4) ? n : 5; }   // 기본 5팀 (15명이면 3명씩)
 function teamList(cfg){ const n = teamCount(cfg); const a=[]; for(let i=1;i<=n;i++) a.push(i); return a; }
+// 줄임 직책 → 넓은 화면에 쓰는 풀네임 (데이터·좁은 화면은 줄임말 그대로)
+const ROLE_FULL = {'사무長':'사무처장', '기획長':'기획처장', '대협長':'대외협력본부장', '총무':'총무국장', '조직':'조직쟁의실장', '기획':'기획국장', '정책':'정책국장', '복지':'복지국장', '산안':'산안국장', '교문':'교문국장', '홍部':'홍수정부장', '김次':'김종찬차장', '이課':'이경현과장'};
+function nm(name){ return ROLE_FULL[name] || name; }
+function fullName(players, pid){ return nm(playerName(players, pid)); }
 function playerName(players, pid){ return (players && players[pid] && players[pid].name) || '(나감)'; }
 function teamMembers(players, t){
   return Object.keys(players||{}).filter(pid => players[pid] && Number(players[pid].team) === t)
@@ -99,26 +103,33 @@ function teamMembers(players, t){
 }
 
 // ── 다 같이 줄다리기: 모든 팀이 동시에. 팀 평균 연타수가 전체 평균보다 많으면 표식이 우리 쪽으로
-const TUG5_SECONDS = 12;
-function tug5Stats(players, taps, teams){
+const TUG5_SECONDS = 12, TUG5_TURN = 4000;
+// 세 판을 서로 다른 방식으로: 기본 → 릴레이(4초씩 한 명만) → 깜깜이(줄이 안 보임)
+const TUG5_MODES = [{k: 'basic', n: '기본', d: '다 같이 ' + TUG5_SECONDS + '초 연타'}, {k: 'relay', n: '릴레이', d: '4초씩 차례로 한 명만 당겨요'}, {k: 'blind', n: '깜깜이', d: '줄이 안 보여요 · 끝나고 공개'}];
+function tug5Mode(tg){ return TUG5_MODES[Math.max(0, Math.min(TUG5_MODES.length, Number((tg || {}).n) || 1) - 1)]; }
+// 릴레이: 지금 당길 차례인 팀원 (입장 순서대로 4초씩 돌아감)
+function tug5Turn(players, t, startAt, tnow){ const mem = teamMembers(players, t); if (!mem.length) return null; return mem[Math.max(0, Math.floor((tnow - startAt) / TUG5_TURN)) % mem.length]; }
+// 판 점수: 1등부터 팀 수만큼 (5팀이면 5·4·3·2·1), 한 번도 안 당긴 팀은 0
+function tug5RoundPts(st){ const o = {}; st.rows.forEach(x => o[x.t] = x.avg > 0 ? st.rows.length - x.rank + 1 : 0); return o; }
+function tug5Stats(players, taps, teams, relay){
   const rows = teams.map(t => { const mem = teamMembers(players, t); let sum = 0; mem.forEach(pid => { sum += Math.max(0, Number((taps || {})[pid]) || 0); });
-    return {t, n: mem.length, sum, avg: mem.length ? sum / mem.length : 0}; });
+    return {t, n: mem.length, sum, avg: relay ? sum : (mem.length ? sum / mem.length : 0)}; });   // 릴레이는 한 번에 한 명이라 합계로 비교
   const mean = rows.length ? rows.reduce((s, x) => s + x.avg, 0) / rows.length : 0, scale = 0.3 * Math.max(mean, 10);
   rows.forEach(x => { x.pos = 0.5 + 0.42 * Math.max(-1, Math.min(1, (x.avg - mean) / scale)); });   // 0 = 가운데, 0.5 = 출발선, 1 = 우리 쪽 끝
   let rank = 0, prev = null; rows.slice().sort((a, b) => b.avg - a.avg).forEach((x, i) => { if (prev === null || x.avg !== prev){ rank = i + 1; prev = x.avg; } x.rank = rank; });
-  return {rows, mean};
+  return {rows, mean, unit: relay ? '합계' : '평균', dp: relay ? 0 : 1};
 }
-function tug5Svg(st, cfg){
+function tug5Svg(st, cfg, hide){
   const n = st.rows.length, cx = 430, cy = 400, Rr = 250, out = [];
   st.rows.forEach((x, i) => {
     const a = (-90 + 360 / n * i) * Math.PI / 180, c = Math.cos(a), s = Math.sin(a), ex = cx + Rr * c, ey = cy + Rr * s, col = teamColor(x.t);
     out.push(`<line x1="${cx}" y1="${cy}" x2="${ex.toFixed(0)}" y2="${ey.toFixed(0)}" stroke="#B9A77C" stroke-width="12" stroke-linecap="round"/><line x1="${cx}" y1="${cy}" x2="${ex.toFixed(0)}" y2="${ey.toFixed(0)}" stroke="#8C7A52" stroke-width="12" stroke-dasharray="3 9" opacity=".55"/>`);
     const sx = cx + Rr * .5 * c, sy = cy + Rr * .5 * s;
     out.push(`<line x1="${(sx + 18 * s).toFixed(0)}" y1="${(sy - 18 * c).toFixed(0)}" x2="${(sx - 18 * s).toFixed(0)}" y2="${(sy + 18 * c).toFixed(0)}" stroke="#1A2332" stroke-width="3" opacity=".35"/>`);
-    const mx = cx + Rr * x.pos * c, my = cy + Rr * x.pos * s;
-    out.push(`<circle cx="${mx.toFixed(1)}" cy="${my.toFixed(1)}" r="22" fill="${col}" stroke="#fff" stroke-width="4"/><text x="${mx.toFixed(1)}" y="${(my + 7).toFixed(1)}" text-anchor="middle" font-size="20" font-weight="900" fill="#fff">${x.rank}</text>`);
+    const ps = hide ? .5 : x.pos, mx = cx + Rr * ps * c, my = cy + Rr * ps * s;
+    out.push(`<circle cx="${mx.toFixed(1)}" cy="${my.toFixed(1)}" r="22" fill="${col}" stroke="#fff" stroke-width="4"/><text x="${mx.toFixed(1)}" y="${(my + 7).toFixed(1)}" text-anchor="middle" font-size="20" font-weight="900" fill="#fff">${hide ? '?' : x.rank}</text>`);
     const lx = cx + (Rr + 66) * c, ly = cy + (Rr + 48) * s;
-    out.push(`<rect x="${(lx - 76).toFixed(0)}" y="${(ly - 31).toFixed(0)}" width="152" height="62" rx="12" fill="#fff" stroke="${col}" stroke-width="3"/><text x="${lx.toFixed(0)}" y="${(ly - 4).toFixed(0)}" text-anchor="middle" font-size="21" font-weight="900" fill="${col}">${esc(String(teamName(cfg, x.t)).slice(0, 7))}</text><text x="${lx.toFixed(0)}" y="${(ly + 19).toFixed(0)}" text-anchor="middle" font-size="14" fill="#6B7280">평균 ${x.avg.toFixed(1)}회</text>`);
+    out.push(`<rect x="${(lx - 76).toFixed(0)}" y="${(ly - 31).toFixed(0)}" width="152" height="62" rx="12" fill="#fff" stroke="${col}" stroke-width="3"/><text x="${lx.toFixed(0)}" y="${(ly - 4).toFixed(0)}" text-anchor="middle" font-size="21" font-weight="900" fill="${col}">${esc(String(teamName(cfg, x.t)).slice(0, 7))}</text><text x="${lx.toFixed(0)}" y="${(ly + 19).toFixed(0)}" text-anchor="middle" font-size="14" fill="#6B7280">${hide ? '? ? ?' : (st.unit || '평균') + ' ' + Number(x.avg).toFixed(st.dp == null ? 1 : st.dp) + '회'}</text>`);
   });
   out.push(`<circle cx="${cx}" cy="${cy}" r="20" fill="#1A2332"/><circle cx="${cx}" cy="${cy}" r="8" fill="#F5F2EC"/>`);
   return `<svg viewBox="0 0 860 790" style="width:100%;height:100%;display:block" preserveAspectRatio="xMidYMid meet">${out.join('')}</svg>`;
@@ -1034,7 +1045,7 @@ function tqRevealHtml(g, q, cfg, myT){
   return `<div class="card center"><div class="muted">정답</div><div style="font-size:38px;font-weight:900">${esc(q.ans)}</div></div>
     <div class="card">${ids.map(t => row(t, res[t].a ? esc(res[t].a) + (res[t].ok ? ' ⭕' : ' ❌') : '답 없음', res[t].a ? res[t].k + '번째 단서에서 제출' : '')).join('')}</div>`;
 }
-function tqFmt(game){ return game === 'invest' ? fmtWon : game === 'tug5' ? (v => '평균 ' + v + '회') : null; }
+function tqFmt(game){ return game === 'invest' ? fmtWon : null; }
 function tqRankHtml(rows, cfg, fmt){
   return rows.map(r => `<div class="row"><span class="num">${r.rank}</span><span class="dot" style="background:${teamColor(r.team)}"></span><span style="flex:1;font-weight:700">${esc(teamName(cfg, r.team))}</span><span class="muted">${fmt ? fmt(r.total) : r.total + '점'}</span></div>`).join('');
 }
@@ -1280,7 +1291,7 @@ function side(){
   $('teams').innerHTML = ts.map((x,i) => `<div class="row"><span class="num">${i+1}</span><span class="dot" style="background:${teamColor(x.t)}"></span>
     <span style="flex:1;font-weight:700">${esc(teamName(cfg,x.t))}</span><b style="font-size:3.4vh;color:${teamColor(x.t)}">${x.s}</b></div>`).join('');
   const ps = Object.keys(players).map(pid => ({pid, s: Number((scores.player||{})[pid])||0})).filter(x => x.s > 0).sort((x,y) => y.s - x.s).slice(0, 6);
-  $('mvp').innerHTML = ps.map((x,i) => `<div class="row"><span class="num">${i+1}</span><span style="flex:1">${esc(players[x.pid].name)}</span><b>${x.s}점</b></div>`).join('') || '<div class="sub">아직 없음</div>';
+  $('mvp').innerHTML = ps.map((x,i) => `<div class="row"><span class="num">${i+1}</span><span style="flex:1">${esc(nm(players[x.pid].name))}</span><b>${x.s}점</b></div>`).join('') || '<div class="sub">아직 없음</div>';
 }
 
 function build(){
@@ -1292,14 +1303,14 @@ function build(){
     let rank = 0, prev = null; ts.forEach((x, i) => { if (prev === null || x.s !== prev){ rank = i + 1; prev = x.s; } x.rank = rank; });
     return `<div style="display:flex;flex-direction:column;gap:1.2vh;width:100%;max-width:100vh"><div class="sub" style="font-size:2.4vh;font-weight:900">지금 순위 · 사회자가 다음 게임을 고르는 중이에요</div>${ts.map(x => `<div class="card" style="display:flex;align-items:center;gap:2.4vh;border:2px solid ${teamColor(x.t)};padding:1vh 3vh">
         <span style="font-size:5vh;font-weight:900;color:var(--sub);width:6vh">${x.rank}</span>
-        <div style="flex:1;min-width:0"><div style="font-size:3.4vh;font-weight:900;color:${teamColor(x.t)}">${esc(teamName(cfg, x.t))}</div><div class="sub" style="font-size:2vh">${teamMembers(players, x.t).map(p => esc(players[p].name)).join(' · ') || '아직 없음'}</div></div>
+        <div style="flex:1;min-width:0"><div style="font-size:3.4vh;font-weight:900;color:${teamColor(x.t)}">${esc(teamName(cfg, x.t))}</div><div class="sub" style="font-size:2vh">${teamMembers(players, x.t).map(p => esc(nm(players[p].name))).join(' · ') || '아직 없음'}</div></div>
         <span style="font-size:5.6vh;font-weight:900;color:${teamColor(x.t)}">${x.s}<span style="font-size:2.4vh"> 점</span></span></div>`).join('')}</div>`;
   }
   if (g === 'room' && ph !== 'setup') return `<div style="display:flex;gap:3vh;align-items:center;justify-content:center;height:100%;width:100%"><div class="pk-cab" style="height:100%;aspect-ratio:360/614"><canvas id="pkCv"></canvas></div><div class="pk-final" id="pkRes" style="min-width:34vh;font-size:2.4vh"></div></div>`;
   if (g === 'lobby' || ph === 'setup'){
     const teams = teamList(cfg).map(t => `<div class="card" style="border:2px solid ${teamColor(t)};flex:1">
       <div style="font-size:3.4vh;font-weight:900;color:${teamColor(t)}">${esc(teamName(cfg,t))}</div>
-      <div class="sub" style="margin-top:1vh">${teamMembers(players,t).map(p => esc(players[p].name)).join(' · ') || '아직 없음'}</div></div>`).join('');
+      <div class="sub" style="margin-top:1vh">${teamMembers(players,t).map(p => esc(nm(players[p].name))).join(' · ') || '아직 없음'}</div></div>`).join('');
     return `<div style="font-size:4vh;font-weight:900">${ph === 'setup' ? esc(GAME_TITLES[g]) + ' 준비 중' : '휴대폰으로 접속해 주세요'}</div>
       <div style="display:flex;gap:1.6vw">${teams}</div>`;
   }
@@ -1312,13 +1323,13 @@ function build(){
       <div style="font-size:3.4vh;line-height:1.6">${(r.survivorNames||[]).map(esc).join(' · ')}</div>
       <div class="sub">탈락: ${(r.loserNames||[]).map(esc).join(' · ') || '없음'}</div>`;
     if (r.kind === 'mugung') return `<div class="list">${(r.rows||[]).slice(0,12).map(x => `<div class="row"><span class="num">${x.rank||'-'}</span>
-      <span style="flex:1;font-weight:700" class="${x.out?'strike':''}">${esc(x.name)}</span><span class="sub">${x.out?'탈락':(x.fin?'골인':x.p)}</span></div>`).join('')}</div>`;
+      <span style="flex:1;font-weight:700" class="${x.out?'strike':''}">${esc(nm(x.name))}</span><span class="sub">${x.out?'탈락':(x.fin?'골인':x.p)}</span></div>`).join('')}</div>`;
     if (r.kind === 'bal'){
       const A = r.ans || {};
       return `<div style="display:flex;gap:1.2vw;align-items:stretch;height:100%">${teamList(cfg).map(t => { const mem = teamMembers(players, t), info = balTeamInfo(mem.map(p => A[p] || '').filter(s => balCount(s)));
         return `<div class="card" style="flex:1;min-width:0;border:2px solid ${teamColor(t)};display:flex;flex-direction:column;gap:.6vh">
           <div style="font-size:3.4vh;font-weight:900;color:${teamColor(t)}">${esc(teamName(cfg,t))}</div><div style="font-size:2.4vh;font-weight:900">${info.rate != null ? '일치율 ' + info.rate + '%' : ''}</div>
-          ${mem.map(p => `<div style="font-size:2.8vh;font-weight:900">${esc(playerName(players,p))}</div>`).join('')}
+          ${mem.map(p => `<div style="font-size:2.8vh;font-weight:900">${esc(fullName(players,p))}</div>`).join('')}
           <div class="sub" style="font-size:1.8vh;margin-top:.6vh">${info.common.length ? '다 같이 고른 것 ' + info.common.length + '개' : ''}</div><div style="font-size:1.7vh">${balChips(info.common, 7)}</div></div>`; }).join('')}</div>`;
     }
     if (r.kind === 'ennea'){
@@ -1327,19 +1338,19 @@ function build(){
         const comp = [0,1,2].map(c => mem.filter(p => types[p] && types[p].c === c).length);
         return `<div class="card" style="flex:1;border:2px solid ${teamColor(t)};display:flex;flex-direction:column;gap:.6vh">
           <div style="font-size:3.6vh;font-weight:900;color:${teamColor(t)}">${esc(teamName(cfg,t))}</div><div class="sub" style="font-size:2vh">${comp.map((n,c) => CENTER_NAMES[c] + ' ' + n).join(' · ')}</div>
-          ${mem.map(p => { const x = types[p] || {}; return `<div style="font-size:2.6vh"><b>${esc(playerName(players,p))}</b> <span class="sub" style="font-size:2.2vh">${x.t ? x.t + '번 ' + ENNEA_TYPES[x.t].n : ''}</span></div>`; }).join('')}</div>`; }).join('')}</div>`;
+          ${mem.map(p => { const x = types[p] || {}; return `<div style="font-size:2.6vh"><b>${esc(fullName(players,p))}</b> <span class="sub" style="font-size:2.2vh">${x.t ? x.t + '번 ' + ENNEA_TYPES[x.t].n : ''}</span></div>`; }).join('')}</div>`; }).join('')}</div>`;
     }
     if (r.kind === 'piano' || r.kind === 'bomb') return `<div>${asList(r.rows).map(x => `<div class="row" style="font-size:4vh"><span class="num">${x.rank}</span><span class="dot" style="background:${teamColor(x.team)};width:2.4vh;height:2.4vh"></span>
       <span style="flex:1;font-weight:900">${esc(teamName(cfg,x.team))}</span><span class="sub" style="font-size:3vh">${r.kind==='piano' ? (x.fin!=null ? fmtSec2(x.fin)+'초' : x.pos+'칸') : (x.at!=null ? fmtSec2(x.at)+'초' : (x.exploded?'펑! ':'') + x.mods + '/3')}</span></div>`).join('')}</div>`;
     if (r.kind === 'draw') return `<div class="sub">정답</div><div style="font-size:10vh;font-weight:900">${esc(r.word)}</div>
       <div style="font-size:4vh;font-weight:900;color:${r.correct?teamColor(r.correct.team):'var(--ivory)'}">${r.correct ? esc(r.correct.name) + ' 정답! (' + esc(teamName(cfg,r.correct.team)) + ')' : '아무도 못 맞혔어요'}</div>`;
     if (r.kind === 't10' || r.kind === 'chicken') return `<div class="list">${asList(r.rows).slice(0,12).map(x => `<div class="row"><span class="num">${x.rank||'-'}</span>
-      <span style="flex:1;font-weight:700">${esc(x.name)}</span><span class="sub">${r.kind==='t10' ? (x.ms!=null ? fmtSec2(x.ms)+'초' : '-') : (x.v ? x.v+'점' : '펑')}</span></div>`).join('')}</div>`;
+      <span style="flex:1;font-weight:700">${esc(nm(x.name))}</span><span class="sub">${r.kind==='t10' ? (x.ms!=null ? fmtSec2(x.ms)+'초' : '-') : (x.v ? x.v+'점' : '펑')}</span></div>`).join('')}</div>`;
     if (r.kind === 'tq') return `<div style="font-size:5vh;font-weight:900">${esc(GAME_TITLES[r.game] || '')} 결과</div><div id="tqB" style="width:100%;max-width:90vh;font-size:3vh"><div class="card">${tqRankHtml(asList(r.rows), cfg, tqFmt(r.game))}</div></div>`;
     if (r.kind === 'minor') return `<div style="font-size:5vh;font-weight:900">최후의 생존자 ${asList(r.survivors).length}명</div><div style="font-size:4vh;line-height:1.6">${asList(r.survivorNames).map(esc).join(' · ')}</div>`;
     return '';
   }
-  if (g === 'tug5') return `<div style="display:flex;align-items:center;gap:3vh;width:100%;height:100%"><div id="b5Svg" style="flex:1;height:66vh;min-width:0"></div><div style="width:26vh;text-align:center"><div class="sub" style="font-size:2.4vh">남은 시간</div><div class="huge" id="b5Timer" style="font-size:14vh;color:var(--gold)"></div><div class="sub" style="font-size:2vh;margin-top:2vh;line-height:1.5">가는 선이 출발선이에요.<br>동그라미를 우리 팀 쪽으로<br>많이 끌어온 팀이 이겨요.</div></div></div>`;
+  if (g === 'tug5') return `<div style="display:flex;align-items:center;gap:3vh;width:100%;height:100%"><div id="b5Svg" style="flex:1;height:66vh;min-width:0"></div><div style="width:26vh;text-align:center"><div class="sub" style="font-size:2.4vh">남은 시간</div><div class="huge" id="b5Timer" style="font-size:14vh;color:var(--gold)"></div><div id="b5Info" style="font-size:2.3vh;margin-top:2vh;line-height:1.6"></div><div class="sub" style="font-size:1.8vh;margin-top:2vh;line-height:1.5">가는 선이 출발선 · 동그라미를<br>우리 쪽으로 끌어오면 이겨요</div></div></div>`;
   if (g === 'tug') return `<div class="huge" id="bTimer">10</div>
     <div class="gl"><span>${esc(teamName(cfg,ST.a))}</span><span>${esc(teamName(cfg,ST.b))}</span></div>
     <div class="gauge" style="background:${teamColor(ST.b)}"><div class="fill" id="bFill" style="width:50%;background:${teamColor(ST.a)}"></div><div class="mid"></div></div>
@@ -1372,7 +1383,12 @@ function tick(){
   const t = now();
   if (ST.game === 'tug5' && $('b5Svg')){
     const tx = t < ST.startAt ? Math.ceil((ST.startAt - t) / 1000) : (t <= ST.endAt ? Math.max(0, Math.ceil((ST.endAt - t) / 1000)) : '끝!'); if ($('b5Timer').textContent !== String(tx)) $('b5Timer').textContent = tx;
-    const h = tug5Svg(tug5Stats(players, play, asList(ST.teams)), cfg); if ($('b5Svg').dataset.h !== h){ $('b5Svg').dataset.h = h; $('b5Svg').innerHTML = h; }
+    const tg = ST.tg || {}, md = tug5Mode(tg);
+    if (tg.done){ $('b5Timer').textContent = '끝!'; }
+    const h = tg.done ? tug5Svg({rows: asList(tg.last), unit: tg.unit, dp: tg.unit === '합계' ? 0 : 1}, cfg) : tug5Svg(tug5Stats(players, play, asList(ST.teams), md.k === 'relay'), cfg, md.k === 'blind');
+    if ($('b5Svg').dataset.h !== h){ $('b5Svg').dataset.h = h; $('b5Svg').innerHTML = h; }
+    const info = `<b>${tg.n || 1} / ${tg.of || 1}판 · ${md.n}</b><br>${tg.done ? asList(tg.last).slice().sort((x, y) => x.rank - y.rank).map(x => x.rank + '등 ' + esc(teamName(cfg, x.t)) + ' +' + x.pts).join('<br>') : esc(md.d)}`;
+    if ($('b5Info').dataset.h !== info){ $('b5Info').dataset.h = info; $('b5Info').innerHTML = info; }
   }
   if (ST.game === 'tug' && $('bTimer')){
     $('bTimer').textContent = t < ST.startAt ? Math.ceil((ST.startAt - t)/1000) : (t <= ST.endAt ? Math.max(0, Math.ceil((ST.endAt - t)/1000)) : '끝!');
@@ -1386,7 +1402,7 @@ function tick(){
     $('bNext').textContent = t < ST.startAt ? Math.ceil((ST.startAt - t)/1000) : (j.ended ? '끝' : j.next);
     $('bLeft').textContent = '안 누른 사람 ' + j.unpressed.length + '명';
     $('bList').innerHTML = j.rows.map(r => `<div class="row"><span class="num" style="${r.kind==='clash'?'color:var(--accent)':''}">${r.num}</span>
-      <span style="flex:1;font-weight:700" class="${r.kind==='clash'?'strike':''}">${r.pids.map(p => esc(playerName(players,p))).join(' · ')}</span></div>`).join('');
+      <span style="flex:1;font-weight:700" class="${r.kind==='clash'?'strike':''}">${r.pids.map(p => esc(fullName(players,p))).join(' · ')}</span></div>`).join('');
   }
   if (ST.game === 'mugung' && $('bSign')){
     const red = mugLight(ST, t).light === 'red', pre = t < ST.startAt;
@@ -1394,7 +1410,7 @@ function tick(){
     if (!pre){ stage.style.background = red ? '#A8231C' : '#1E7A4C'; stage.classList.add('lit'); }
     const rows = rankMugung(ST.alive || [], play, ST.goal);
     $('bList').innerHTML = rows.slice(0,12).map(r => `<div class="row"><span class="num" style="color:var(--ivory)">${r.rank||'-'}</span>
-      <span style="flex:1;font-weight:700" class="${r.out?'strike':''}">${esc(playerName(players,r.pid))}</span><span>${r.out?'탈락':(r.fin!=null?'골인':r.p + '/' + ST.goal)}</span></div>`).join('');
+      <span style="flex:1;font-weight:700" class="${r.out?'strike':''}">${esc(fullName(players,r.pid))}</span><span>${r.out?'탈락':(r.fin!=null?'골인':r.p + '/' + ST.goal)}</span></div>`).join('');
   }
 }
 let bDrawn = new Set(), bCvRound = '';
@@ -1404,12 +1420,12 @@ function tick2(){
   if (ST.game === 'bal' && $('bBalN')){
     const done = Object.keys(players).filter(p => balCount(balStr(play[p])) >= BAL_ITEMS.length);
     $('bBalN').textContent = done.length + ' / ' + Object.keys(players).length;
-    $('bList').innerHTML = done.map(p => `<div class="row" style="font-size:2.2vh;padding:.3vh 0"><span style="flex:1;font-weight:700">${esc(playerName(players,p))}</span><span class="sub" style="font-size:2vh">완료</span></div>`).join('');
+    $('bList').innerHTML = done.map(p => `<div class="row" style="font-size:2.2vh;padding:.3vh 0"><span style="flex:1;font-weight:700">${esc(fullName(players,p))}</span><span class="sub" style="font-size:2vh">완료</span></div>`).join('');
   }
   if (ST.game === 'ennea' && $('bEnN')){
     const done = Object.keys(players).filter(p => Object.keys(play[p] || {}).length >= ENNEA_ITEMS.length);
     $('bEnN').textContent = done.length + ' / ' + Object.keys(players).length;
-    $('bList').innerHTML = done.map(p => `<div class="row" style="font-size:2.2vh;padding:.3vh 0"><span style="flex:1;font-weight:700">${esc(playerName(players,p))}</span><span class="sub" style="font-size:2vh">완료</span></div>`).join('');
+    $('bList').innerHTML = done.map(p => `<div class="row" style="font-size:2.2vh;padding:.3vh 0"><span style="flex:1;font-weight:700">${esc(fullName(players,p))}</span><span class="sub" style="font-size:2vh">완료</span></div>`).join('');
   }
   if ((ST.game === 'piano' || ST.game === 'bomb') && $('bTeamsLive')){
     const teams = Object.keys((ST.game === 'piano' ? ST.seqs : ST.bombs) || {}).map(Number);
@@ -1433,13 +1449,13 @@ function tick2(){
     $('bDWho').textContent = t < ST.startAt ? '곧 시작' : (turn.drawing ? '그리는 중: ' + playerName(players, turn.pid) : '그리기 끝! 맞혀 보세요');
     $('bDTime').textContent = t < ST.startAt ? Math.ceil((ST.startAt - t)/1000) : (turn.drawing ? Math.ceil(turn.remain/1000) : Math.max(0, Math.ceil((ST.guessEnd - t)/1000)));
     const gs = Object.keys((play||{}).guesses || {}).sort().map(k => play.guesses[k]).filter(Boolean), ans = normAns(ST.word);
-    $('bDFeed').innerHTML = gs.slice(-5).reverse().map(g => `<div class="row"><span class="dot" style="background:${teamColor(g.team)}"></span><span style="font-weight:700">${esc(playerName(players,g.pid))}</span><span class="sub">${normAns(g.text)===ans ? '정답!' : esc(g.text)}</span></div>`).join('');
+    $('bDFeed').innerHTML = gs.slice(-5).reverse().map(g => `<div class="row"><span class="dot" style="background:${teamColor(g.team)}"></span><span style="font-weight:700">${esc(fullName(players,g.pid))}</span><span class="sub">${normAns(g.text)===ans ? '정답!' : esc(g.text)}</span></div>`).join('');
   }
   if (ST.game === 't10' && $('bT10')){
     const el = t - ST.startAt;
     $('bT10').textContent = t < ST.startAt ? Math.ceil((ST.startAt - t)/1000) : (el < 4000 ? fmtSec2(el) : '?.??');
     const done = asList(ST.alive).filter(p => typeof play[p] === 'number');
-    $('bList').innerHTML = done.map(p => `<div class="row"><span style="flex:1;font-weight:700">${esc(playerName(players,p))}</span><span class="sub">멈춤</span></div>`).join('');
+    $('bList').innerHTML = done.map(p => `<div class="row"><span style="flex:1;font-weight:700">${esc(fullName(players,p))}</span><span class="sub">멈춤</span></div>`).join('');
   }
   if (TQ_GAMES.includes(ST.game) && ST.phase === 'live' && $('tqB')){
     const g = ST.game, q = ST.q; let h;
@@ -1482,7 +1498,7 @@ function tick2(){
     if (!q) h += `<div style="font-size:6vh;font-weight:900">곧 첫 질문</div>`;
     else if (!q.closed) h += `<div style="font-size:7vh;font-weight:900">${esc(q.a)} vs ${esc(q.b)}</div><div class="huge" style="font-size:16vh;color:var(--gold)">${Math.max(0, Math.ceil((q.closeAt - t)/1000))}</div><div class="sub">적게 고른 쪽만 살아남아요</div>`;
     else { const r = q.res || {}; h += `<div style="font-size:6vh;font-weight:900">${esc(q.a)} ${r.aN}명 vs ${esc(q.b)} ${r.bN}명</div>
-      <div style="font-size:7vh;font-weight:900;color:var(--gold)">${r.tie ? '동점! 모두 생존' : esc(r.winLabel) + ' 생존'}</div><div style="font-size:3vh;line-height:1.6">${asList(r.survivors).map(p => esc(playerName(players,p))).join(' · ')}</div>`; }
+      <div style="font-size:7vh;font-weight:900;color:var(--gold)">${r.tie ? '동점! 모두 생존' : esc(r.winLabel) + ' 생존'}</div><div style="font-size:3vh;line-height:1.6">${asList(r.survivors).map(p => esc(fullName(players,p))).join(' · ')}</div>`; }
     $('bMinor').innerHTML = h;
   }
   if (ST.game === 'chicken' && $('bPot')){
@@ -1490,7 +1506,7 @@ function tick2(){
     riskTick('bRisk', ST.startAt, ST.explodeAt, t);
     balloonTick('bBal', 'bPot', ST.startAt, ST.explodeAt, t, 40, 'vh', t < ST.startAt ? Math.ceil((ST.startAt - t)/1000) : (boom ? '펑!' : chickenValue(ST.startAt, t)));
     const list = Object.keys(play||{}).filter(p => typeof play[p] === 'number' && play[p] < ST.explodeAt).sort((a,b) => play[b] - play[a]);
-    $('bList').innerHTML = list.map(p => `<div class="row"><span style="flex:1;font-weight:700">${esc(playerName(players,p))}</span><b>${chickenValue(ST.startAt, play[p])}점</b></div>`).join('');
+    $('bList').innerHTML = list.map(p => `<div class="row"><span style="flex:1;font-weight:700">${esc(fullName(players,p))}</span><b>${chickenValue(ST.startAt, play[p])}점</b></div>`).join('');
   }
 }
 setInterval(() => { tick(); tick2(); }, 120);
