@@ -39,6 +39,11 @@ body{font-family:"Noto Sans KR",'Pretendard Variable',Pretendard,-apple-system,s
 .gauge .mid{background:#1A2332}
 .stage.lit{--ivory:#fff;--ink:#1A2332;--sub:rgba(255,255,255,.85);--panel:rgba(0,0,0,.2);--line:rgba(255,255,255,.3);--gold:#FFE08A;--accent:#FFD0C4;color:#fff}
 #tqB{max-height:100%;overflow:auto;align-self:flex-start}
+#tqB.two{display:block !important;column-count:2;column-gap:2.4vh;max-width:none !important;height:100%}
+#tqB.two>*{margin-bottom:2vh}
+#tqB.two .card,#tqB.two>*:not(:has(.card)){break-inside:avoid}
+#tqB.two .card{margin-bottom:1.6vh}
+.body.wide .side{display:none}
 #tqB .card{background:var(--panel);border:1px solid var(--line);border-radius:2vh;padding:2vh 3vh}
 #tqB .muted{color:var(--sub)}
 #tqB .num{width:5vh;font-weight:900;color:var(--gold)}
@@ -1346,6 +1351,8 @@ function side(){
     if (step <= N){ $('mvp').innerHTML = '<div class="sub">발표가 끝나면 보여요</div>'; return; }
   }
   $('mvp').innerHTML = ps.map((x,i) => `<div class="row"><span class="num">${i+1}</span><span style="flex:1">${esc(nm(players[x.pid].name))}</span><b>${x.s}점</b></div>`).join('') || '<div class="sub">아직 없음</div>';
+  const mvpEl = $('mvp'), mvpCard = mvpEl.parentElement;   // 칸보다 길면 아래 순위부터 덜어 냄 (4:3 화면)
+  while (mvpCard.scrollHeight > mvpCard.clientHeight + 1 && mvpEl.children.length > 1) mvpEl.lastElementChild.remove();
 }
 
 function build(){
@@ -1358,13 +1365,15 @@ function build(){
     endFx(step, N);
     if (step === 0) return `<div style="font-size:7vh;font-weight:900;text-align:center">수고하셨습니다!</div><div class="sub" style="font-size:3.4vh;text-align:center">잠시 후 최종 순위를 발표합니다</div>`;
     const mv = endMvp(players, scores).filter(x => x.rank <= 3);
-    return `<div style="display:flex;gap:2.4vh;width:100%;align-items:flex-start;justify-content:center"><div style="display:flex;flex-direction:column;gap:1.1vh;flex:1;max-width:96vh">${ts.map((x, i) => shown[i]
-      ? `<div class="card" style="display:flex;align-items:center;gap:2.2vh;border:${i === newest ? '.6vh' : '2px'} solid ${teamColor(x.t)};padding:${x.rank === 1 ? '2vh' : '1vh'} 3vh;${i === newest ? 'transform:scale(1.03)' : ''}">
-          <span style="font-size:${x.rank === 1 ? '7vh' : '4.6vh'};font-weight:900;color:${teamColor(x.t)};width:8vh">${x.rank === 1 ? '🏆' : x.rank}</span>
-          <div style="flex:1;min-width:0"><div style="font-size:${x.rank === 1 ? '5vh' : '3.4vh'};font-weight:900;color:${teamColor(x.t)}">${esc(teamName(cfg, x.t))}</div><div class="sub" style="font-size:2vh">${teamMembers(players, x.t).map(p => esc(fullName(players, p))).join(' · ')}</div></div>
-          <span style="font-size:${x.rank === 1 ? '7vh' : '5vh'};font-weight:900;color:${teamColor(x.t)}">${x.s}<span style="font-size:2.2vh"> 점</span></span></div>`
-      : `<div class="card" style="display:flex;align-items:center;gap:2.2vh;padding:1vh 3vh;opacity:.55"><span style="font-size:4.6vh;font-weight:900;width:8vh" class="sub">?</span><div style="flex:1;font-size:3vh;font-weight:900" class="sub">${i + 1 <= N ? '과연 어느 팀?' : ''}</div><span class="sub" style="font-size:4vh;font-weight:900">?</span></div>`).join('')}</div>
-      ${step > N ? `<div class="card" style="width:44vh;border:.5vh solid var(--gold)"><div style="font-size:3vh;font-weight:900;color:var(--gold)">개인 MVP</div>${mv.length ? mv.map(x => `<div style="display:flex;align-items:baseline;gap:1.6vh;padding:1.2vh 0"><span style="font-size:${x.rank === 1 ? '5vh' : '3.4vh'};font-weight:900;width:5vh">${x.rank === 1 ? '⭐' : x.rank}</span><span style="flex:1;font-size:${x.rank === 1 ? '4.4vh' : '3vh'};font-weight:900">${esc(fullName(players, x.pid))}</span><span style="font-size:3vh;font-weight:900">${x.s}점</span></div>`).join('') : '<div class="sub">개인 점수가 없어요</div>'}</div>` : ''}</div>`;
+    // 글자 크기는 화면 높이와 칸 너비 중 작은 쪽에 맞춤 (cqw = 칸 너비의 1%). 이름은 한 줄로 고정하고 넘치면 말줄임
+    const one = 'white-space:nowrap;overflow:hidden;text-overflow:ellipsis';
+    return `<div style="display:flex;gap:2.4vh;width:100%;align-items:flex-start;justify-content:center"><div style="display:flex;flex-direction:column;gap:1.1vh;flex:1;min-width:0;max-width:96vh;container-type:inline-size">${ts.map((x, i) => { const w1 = x.rank === 1; return shown[i]
+      ? `<div class="card" style="display:flex;align-items:center;gap:2cqw;border:${i === newest ? '.6vh' : '2px'} solid ${teamColor(x.t)};padding:${w1 ? '1.6vh' : '.9vh'} 3cqw;${i === newest ? 'transform:scale(1.02)' : ''}">
+          <span style="flex:none;font-size:${w1 ? 'min(7vh,9cqw)' : 'min(4.6vh,7cqw)'};line-height:1.1;font-weight:900;color:${teamColor(x.t)};width:min(8vh,11cqw)">${w1 ? '🏆' : x.rank}</span>
+          <div style="flex:1;min-width:0"><div style="font-size:${w1 ? 'min(5vh,6cqw)' : 'min(3.4vh,5cqw)'};font-weight:900;color:${teamColor(x.t)};${one}">${esc(teamName(cfg, x.t))}</div><div class="sub" style="font-size:min(2vh,2.9cqw);${one}">${teamMembers(players, x.t).map(p => esc(fullName(players, p))).join(' · ')}</div></div>
+          <span style="flex:none;font-size:${w1 ? 'min(7vh,9cqw)' : 'min(5vh,7cqw)'};line-height:1.1;font-weight:900;color:${teamColor(x.t)}">${x.s}<span style="font-size:min(2.2vh,3cqw)"> 점</span></span></div>`
+      : `<div class="card" style="display:flex;align-items:center;gap:2cqw;padding:.9vh 3cqw;opacity:.55"><span style="flex:none;font-size:min(4.6vh,7cqw);font-weight:900;width:min(8vh,11cqw)" class="sub">?</span><div style="flex:1;min-width:0;font-size:min(3vh,5cqw);font-weight:900;${one}" class="sub">과연 어느 팀?</div><span class="sub" style="flex:none;font-size:min(4vh,6cqw);font-weight:900">?</span></div>`; }).join('')}</div>
+      ${step > N ? `<div class="card" style="flex:none;width:min(44vh,40%);border:.5vh solid var(--gold);container-type:inline-size"><div style="font-size:min(3vh,8cqw);font-weight:900;color:var(--gold)">개인 MVP</div>${mv.length ? mv.map(x => `<div style="display:flex;align-items:baseline;gap:3cqw;padding:1.2vh 0"><span style="flex:none;font-size:${x.rank === 1 ? 'min(5vh,11cqw)' : 'min(3.4vh,8cqw)'};font-weight:900;width:13cqw">${x.rank === 1 ? '⭐' : x.rank}</span><span style="flex:1;min-width:0;font-size:${x.rank === 1 ? 'min(4.4vh,9cqw)' : 'min(3vh,7.5cqw)'};font-weight:900;${one}">${esc(fullName(players, x.pid))}</span><span style="flex:none;font-size:min(3vh,7.5cqw);font-weight:900">${x.s}점</span></div>`).join('') : '<div class="sub">개인 점수가 없어요</div>'}</div>` : ''}</div>`;
   }
   if (g === 'lobby' && played){
     const ts = teamList(cfg).map(t => ({t, s: Number((scores.team || {})[t]) || 0})).sort((x, y) => y.s - x.s);
@@ -1376,11 +1385,12 @@ function build(){
   }
   if (g === 'room' && ph !== 'setup') return `<div style="display:flex;gap:3vh;align-items:center;justify-content:center;height:100%;width:100%"><div class="pk-cab" style="height:100%;aspect-ratio:360/614"><canvas id="pkCv"></canvas></div><div class="pk-final" id="pkRes" style="min-width:34vh;font-size:2.4vh"></div></div>`;
   if (g === 'lobby' || ph === 'setup'){
-    const teams = teamList(cfg).map(t => `<div class="card" style="border:2px solid ${teamColor(t)};flex:1">
-      <div style="font-size:3.4vh;font-weight:900;color:${teamColor(t)}">${esc(teamName(cfg,t))}</div>
-      <div class="sub" style="margin-top:1vh">${teamMembers(players,t).map(p => esc(nm(players[p].name))).join(' · ') || '아직 없음'}</div></div>`).join('');
+    const tn = teamList(cfg).length, cols = tn <= 3 ? tn : (tn === 4 ? 2 : 3);   // 5팀이면 3 + 2로 두 줄: 긴 팀 이름도 한 줄에 들어가게
+    const teams = teamList(cfg).map(t => `<div class="card" style="border:2px solid ${teamColor(t)};min-width:0;container-type:inline-size">
+      <div style="font-size:min(3.4vh,8.6cqw);font-weight:900;color:${teamColor(t)};white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(teamName(cfg,t))}</div>
+      <div class="sub" style="margin-top:1vh;font-size:min(2.6vh,6.4cqw)">${teamMembers(players,t).map(p => esc(nm(players[p].name))).join(' · ') || '아직 없음'}</div></div>`).join('');
     return `<div style="font-size:4vh;font-weight:900">${ph === 'setup' ? esc(GAME_TITLES[g]) + ' 준비 중' : '휴대폰으로 접속해 주세요'}</div>
-      <div style="display:flex;gap:1.6vw">${teams}</div>`;
+      <div style="display:grid;grid-template-columns:repeat(${cols},minmax(0,1fr));gap:1.6vh 1.6vw">${teams}</div>`;
   }
   if (ph === 'result'){
     $('title').textContent = (GAME_TITLES[g] || '게임') + ' 결과';
@@ -1442,6 +1452,26 @@ function build(){
   return '';
 }
 
+// 화면 맞춤: 내용이 칸보다 길면 큰 화면에서는 스크롤할 수 없으니, 줄이거나 두 단으로 나눠서 한 화면에 다 보이게 함
+let fitKey = '';
+function fitSig(st, tq){ return st.clientWidth + 'x' + st.clientHeight + '|' + st.innerHTML.replace(/[0-9]/g, '').length + '|' + (tq ? (tq.dataset.h || '').replace(/[0-9]/g, '').slice(0, 6000) : ''); }
+function fitStage(){
+  const st = $('stage'); if (!st || st.querySelector('canvas')) return;
+  const tq = $('tqB'), body = st.parentElement;
+  if (fitSig(st, tq) === fitKey) return;
+  const kids = el => [...el.children], zoom = (el, z) => kids(el).forEach(c => c.style.zoom = z === 1 ? '' : z);
+  zoom(st, 1); body.classList.remove('wide');
+  if (tq){
+    const over = () => tq.scrollHeight > tq.clientHeight + 2 || tq.scrollWidth > tq.clientWidth + 2;
+    const shrink = min => { let z = 1; zoom(tq, 1); while (over() && z > min + .001){ z = Math.round((z - .04) * 100) / 100; zoom(tq, z); } return !over(); };
+    tq.classList.remove('two'); zoom(tq, 1);
+    // 한 단(조금 줄임) → 두 단 → 옆 순위표를 접고 두 단 → 그래도 안 되면 맞을 때까지 줄임
+    if (over() && !shrink(.8)){ tq.classList.add('two'); if (!shrink(.8)){ body.classList.add('wide'); shrink(.5); } }
+  }
+  const over2 = () => st.scrollHeight > st.clientHeight + 2 || st.scrollWidth > st.clientWidth + 2;
+  let z = 1; while (over2() && z > .5){ z = Math.round((z - .04) * 100) / 100; zoom(st, z); }
+  fitKey = fitSig(st, tq);
+}
 function tick(){
   syncState();
   if (!stageKey){ stageKey = '1'; $('stage').innerHTML = build(); side(); if ($('pkCv')) pkView = PK.mount($('pkCv'), {}); }
@@ -1581,7 +1611,7 @@ function tick2(){
     $('bList').innerHTML = list.map(p => `<div class="row"><span style="flex:1;font-weight:700">${esc(fullName(players,p))}</span><b>${chickenValue(ST.startAt, play[p])}점</b></div>`).join('');
   }
 }
-setInterval(() => { tick(); tick2(); }, 120);
+setInterval(() => { tick(); tick2(); try { fitStage(); } catch(e){} }, 120);
 </script>
 </body>
 </html>
