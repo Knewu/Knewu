@@ -1590,7 +1590,7 @@ async function act(a, d){
     case 'resetScores': if (confirm('팀·개인 점수를 전부 0으로 할까요?')) remove(R('scores')); break;
     case 'resetAll':
       if (confirm('참가자·점수·게임 기록·방 배정을 전부 지울까요? (리허설 끝나고 본 행사 전에 한 번)')){
-        await update(ref(db, ROOT), {players: null, scores: null, play: null, log: null, room: null, presence: null, 'config/drawDone': null, state: {game:'lobby'}});
+        await update(ref(db, ROOT), {players: null, scores: null, play: null, log: null, room: null, presence: null, 'config/drawDone': null, 'config/teamNames': null, state: {game:'lobby'}});
       }
       break;
     case 'copy': copyText(d.url); break;
