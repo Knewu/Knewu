@@ -1456,7 +1456,14 @@ function build(){
 let fitKey = '';
 function fitSig(st, tq){ return st.clientWidth + 'x' + st.clientHeight + '|' + st.innerHTML.replace(/[0-9]/g, '').length + '|' + (tq ? (tq.dataset.h || '').replace(/[0-9]/g, '').slice(0, 6000) : ''); }
 function fitStage(){
-  const st = $('stage'); if (!st || st.querySelector('canvas')) return;
+  const st = $('stage'); if (!st) return;
+  if (st.querySelector('canvas')){   // 방 뽑기: 판은 그대로 두고, 옆 방 목록이 칸보다 길면 목록만 줄임 (폰 가로처럼 낮은 화면)
+    const pr = $('pkRes'); if (!pr) return;
+    const cs = getComputedStyle(st), room = st.clientHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom);
+    let z = 1; pr.style.zoom = '';
+    while (pr.getBoundingClientRect().height > room + 1 && z > .4){ z = Math.round((z - .05) * 100) / 100; pr.style.zoom = z; }
+    return;
+  }
   const tq = $('tqB'), body = st.parentElement;
   if (fitSig(st, tq) === fitKey) return;
   const kids = el => [...el.children], zoom = (el, z) => kids(el).forEach(c => c.style.zoom = z === 1 ? '' : z);

@@ -19,6 +19,7 @@ header{display:flex;justify-content:space-between;align-items:center;gap:10px;pa
 body.green .muted,body.red .muted{color:rgba(255,255,255,.88)}
 .h-title{font-size:16px;font-weight:900;margin-top:2px}
 .chip{font-size:12px;font-weight:700;padding:6px 12px;border-radius:99px;background:var(--line);color:var(--ivory);white-space:nowrap}
+#hMe{max-width:58%;overflow:hidden;text-overflow:ellipsis;flex:none}
 main{max-width:480px;margin:0 auto;padding:18px 16px 32px;display:flex;flex-direction:column;gap:14px;min-height:calc(100dvh - 68px)}
 .card{background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:14px 16px}
 .sec-t{font-size:12px;font-weight:700;letter-spacing:.14em;color:var(--gold);margin-bottom:8px}
@@ -2247,7 +2248,8 @@ function drawView(){
 }
 function setupCanvas(){
   const cv = $('dCv'); if (!cv) return;
-  const w = Math.min(cv.parentElement.clientWidth, 440);
+  const pcs = getComputedStyle(cv.parentElement);   // 안쪽 여백을 빼야 화면 밖으로 안 나감
+  const w = Math.min(cv.parentElement.clientWidth - (parseFloat(pcs.paddingLeft) || 0) - (parseFloat(pcs.paddingRight) || 0), 440);
   const dpr = window.devicePixelRatio || 1;
   cv.style.width = w + 'px'; cv.style.height = w + 'px';
   cv.width = Math.round(w * dpr); cv.height = Math.round(w * dpr);
