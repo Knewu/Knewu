@@ -1582,7 +1582,7 @@ function pickView(){
   }).join('');
   const taken = pickRole && roleTaken(pickRole);
   return `<div class="g-hd"><div class="g-eye">전국전력노동조합 · 상임위원 워크숍</div><div class="g-ttl">내 직책 고르기</div><div class="g-sub">본인 직책을 누르고 아래 버튼으로 들어가세요</div></div>
-    <div class="g-pad"><div class="g-sec">상임위원 16명</div><div class="g-grid">${cells}</div>
+    <div class="g-pad"><div class="g-sec">노조본부 16명</div><div class="g-grid">${cells}</div>
     <div class="g-note" id="joinMsg">${taken ? '이미 들어와 있는 직책이에요. 본인이면 이어서 들어가세요.' : '잘못 골랐으면 다른 직책을 다시 누르면 돼요.'}</div>
     <button class="g-enter" id="gStart" style="margin-top:auto" ${pickRole ? '' : 'disabled'}>${pickRole ? pickRole + (taken ? ' · 이어서 들어가기' : ' · 들어가기') : '직책을 골라 주세요'}</button></div>`;
 }
