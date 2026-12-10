@@ -88,9 +88,9 @@ const NUNCHI_WINDOW = 300;   // ms 안에 같이 누르면 동시
 const MUGUNG_GRACE = 250;    // 빨간불 받은 직후 봐주는 시간(ms)
 const TUG_SECONDS = 10;
 const COUNTDOWN_MS = 3500;
-const GAME_TITLES = {lobby:'대기', room:'랜덤 숙소 배정', tug:'폰 줄다리기', tug5:'다 같이 줄다리기', nunchi:'눈치게임', mugung:'무궁화 꽃이 피었습니다',
+const GAME_TITLES = {vote:'투표', lobby:'대기', room:'랜덤 숙소 배정', tug:'폰 줄다리기', tug5:'다 같이 줄다리기', nunchi:'눈치게임', mugung:'무궁화 꽃이 피었습니다',
   ennea:'에니어그램 팀 짜기', bal:'밸런스 팀 짜기', piano:'인간 피아노', draw:'릴레이 캐치마인드', bomb:'폭탄 해체', t10:'10초 맞히기', end:'최종 순위 발표', minor:'소수파 생존', chicken:'풍선 불기', telep:'텔레파시', order:'순서 맞히기', ox:'노동법 O/X', numq:'숫자 감 잡기', clue:'단서 추리', invest:'타임머신 투자'};
-const PLAY_GAMES = ['bal','ennea','tug','tug5','nunchi','mugung','piano','draw','bomb','t10','minor','chicken','telep','order','numq','clue','invest','ox'];
+const PLAY_GAMES = ['vote','bal','ennea','tug','tug5','nunchi','mugung','piano','draw','bomb','t10','minor','chicken','telep','order','numq','clue','invest','ox'];
 
 function esc(t){ return String(t==null?'':t).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
 function teamName(cfg, t){ return (cfg && cfg.teamNames && cfg.teamNames[t]) || DEFAULT_TEAM_NAMES[t] || '미배정'; }
@@ -652,6 +652,31 @@ function mugLight(st, t){
   return cur;
 }
 // ===== 공통 끝 =====
+
+// ── 투표: 한 사람이 하나 고름. 5번 기타는 직접 적음. 사회자가 마감하면 결과가 다 같이 보임
+const VOTE_OPTS = ['크리스마스 선물', '황채아 선물', '닭발 선물', '손톱깎이'];
+const VOTE_ETC = VOTE_OPTS.length + 1;
+function voteTally(data, players){
+  const rows = VOTE_OPTS.map((label, i) => ({c: i + 1, label, n: 0})).concat([{c: VOTE_ETC, label: '기타', n: 0}]), etc = [];
+  Object.keys(data || {}).forEach(pid => {
+    if (players && !players[pid]) return;
+    const v = data[pid] || {}, row = rows[Number(v.c) - 1]; if (!row) return;
+    row.n++; if (row.c === VOTE_ETC && v.t) etc.push(String(v.t).slice(0, 20));
+  });
+  return {rows, etc, total: rows.reduce((s, r) => s + r.n, 0)};
+}
+function voteList(v){ return Array.isArray(v) ? v.filter(x => x != null) : (v && typeof v === 'object' ? Object.keys(v).map(k => v[k]) : []); }
+// 결과 막대: u = 글자 크기 단위('px' 폰 · 'vh' 큰 화면), k = 배율
+function voteResultHtml(res, k, u){
+  const rows = voteList(res.rows), etc = voteList(res.etc), max = Math.max(1, ...rows.map(r => Number(r.n) || 0)), top = Math.max(...rows.map(r => Number(r.n) || 0), 0);
+  const f = x => (x * k) + u;
+  return rows.map(r => { const n = Number(r.n) || 0, win = top > 0 && n === top;
+    return `<div style="padding:${f(.5)} 0"><div style="display:flex;align-items:baseline;gap:${f(.6)};font-weight:${win ? 900 : 700};font-size:${f(1)}"><span style="flex:1;min-width:0">${r.c}. ${escHtml(r.label)}${win ? ' 👑' : ''}</span><span style="flex:none;font-weight:900;color:${win ? 'var(--accent)' : 'inherit'}">${n}표</span></div>
+      <div style="height:${f(.7)};border-radius:99px;background:var(--line);margin-top:${f(.3)};overflow:hidden"><div style="height:100%;width:${Math.round(n / max * 100)}%;border-radius:99px;background:${win ? 'var(--accent)' : 'var(--gold)'}"></div></div></div>`; }).join('') +
+    (etc.length ? `<div style="margin-top:${f(.6)};font-size:${f(.9)}"><b>기타 의견</b> · ${etc.map(escHtml).join(' · ')}</div>` : '') +
+    `<div style="margin-top:${f(.6)};font-size:${f(.8)};opacity:.7">모두 ${Number(res.total) || 0}명 투표</div>`;
+}
+function escHtml(s){ return String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
 
 
 // ───────── 방 뽑기 (옛날 파친코) · 참가자 화면 · 사회자 콘솔 · 큰 화면이 같이 씀
@@ -1397,6 +1422,7 @@ function build(){
     const r = ST.result || {};
     if (r.kind === 'tug') return `<div class="huge" style="font-size:12vh;color:${r.winner?teamColor(r.winner):'var(--ivory)'}">${r.winner ? esc(teamName(cfg,r.winner)) + ' 승리!' : '무승부!'}</div>
       <div class="gl" style="font-size:3vh"><span>${esc(teamName(cfg,r.a))} 평균 ${Number(r.avgA).toFixed(1)}</span><span>${esc(teamName(cfg,r.b))} 평균 ${Number(r.avgB).toFixed(1)}</span></div>`;
+    if (r.kind === 'vote') return `<div class="card" style="width:100%;max-width:110vh;padding:3vh 4vh">${voteResultHtml(r, 3.2, 'vh')}</div>`;
     if (r.kind === 'nunchi') return `<div style="font-size:5vh;font-weight:900">생존 ${(r.survivors||[]).length}명</div>
       <div style="font-size:3.4vh;line-height:1.6">${(r.survivorNames||[]).map(esc).join(' · ')}</div>
       <div class="sub">탈락: ${(r.loserNames||[]).map(esc).join(' · ') || '없음'}</div>`;
@@ -1434,6 +1460,7 @@ function build(){
     <div class="gl"><span>${esc(teamName(cfg,ST.a))}</span><span>${esc(teamName(cfg,ST.b))}</span></div>
     <div class="gauge" style="background:${teamColor(ST.b)}"><div class="fill" id="bFill" style="width:50%;background:${teamColor(ST.a)}"></div><div class="mid"></div></div>
     <div class="gl sub" style="font-size:3vh;font-weight:500"><span id="bA"></span><span id="bB"></span></div>`;
+  if (g === 'vote') return `<div style="font-size:5vh;font-weight:900">하나만 골라 주세요</div><div class="card" style="width:100%;max-width:100vh;padding:2vh 4vh">${VOTE_OPTS.concat(['기타 (작성하기)']).map((l, i) => `<div class="row" style="font-size:3.6vh"><span class="num">${i + 1}</span><span style="flex:1;font-weight:900">${esc(l)}</span></div>`).join('')}</div><div class="huge" id="bVote" style="font-size:6vh;color:var(--gold)"></div>`;
   if (g === 'nunchi') return `<div style="display:flex;gap:3vw;align-items:center;height:100%">
     <div style="width:30%;text-align:center"><div class="sub">다음 숫자</div><div class="huge" id="bNext" style="color:var(--gold)">1</div><div class="sub" id="bLeft"></div></div>
     <div class="list" id="bList" style="flex:1"></div></div>`;
@@ -1503,6 +1530,7 @@ function tick(){
     $('bA').textContent = '평균 ' + s[ST.a].avg.toFixed(1) + '회';
     $('bB').textContent = '평균 ' + s[ST.b].avg.toFixed(1) + '회';
   }
+  if (ST.game === 'vote' && $('bVote')) $('bVote').textContent = Object.keys(play || {}).filter(p => players[p]).length + ' / ' + Object.keys(players).length + '명 투표';
   if (ST.game === 'nunchi' && $('bNext')){
     const j = judgeNunchi(ST.alive || [], play);
     $('bNext').textContent = t < ST.startAt ? Math.ceil((ST.startAt - t)/1000) : (j.ended ? '끝' : j.next);

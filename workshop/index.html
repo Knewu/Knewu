@@ -149,9 +149,9 @@ const NUNCHI_WINDOW = 300;   // ms 안에 같이 누르면 동시
 const MUGUNG_GRACE = 250;    // 빨간불 받은 직후 봐주는 시간(ms)
 const TUG_SECONDS = 10;
 const COUNTDOWN_MS = 3500;
-const GAME_TITLES = {lobby:'대기', room:'랜덤 숙소 배정', tug:'폰 줄다리기', tug5:'다 같이 줄다리기', nunchi:'눈치게임', mugung:'무궁화 꽃이 피었습니다',
+const GAME_TITLES = {vote:'투표', lobby:'대기', room:'랜덤 숙소 배정', tug:'폰 줄다리기', tug5:'다 같이 줄다리기', nunchi:'눈치게임', mugung:'무궁화 꽃이 피었습니다',
   ennea:'에니어그램 팀 짜기', bal:'밸런스 팀 짜기', piano:'인간 피아노', draw:'릴레이 캐치마인드', bomb:'폭탄 해체', t10:'10초 맞히기', end:'최종 순위 발표', minor:'소수파 생존', chicken:'풍선 불기', telep:'텔레파시', order:'순서 맞히기', ox:'노동법 O/X', numq:'숫자 감 잡기', clue:'단서 추리', invest:'타임머신 투자'};
-const PLAY_GAMES = ['bal','ennea','tug','tug5','nunchi','mugung','piano','draw','bomb','t10','minor','chicken','telep','order','numq','clue','invest','ox'];
+const PLAY_GAMES = ['vote','bal','ennea','tug','tug5','nunchi','mugung','piano','draw','bomb','t10','minor','chicken','telep','order','numq','clue','invest','ox'];
 
 function esc(t){ return String(t==null?'':t).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
 function teamName(cfg, t){ return (cfg && cfg.teamNames && cfg.teamNames[t]) || DEFAULT_TEAM_NAMES[t] || '미배정'; }
@@ -713,6 +713,31 @@ function mugLight(st, t){
   return cur;
 }
 // ===== 공통 끝 =====
+
+// ── 투표: 한 사람이 하나 고름. 5번 기타는 직접 적음. 사회자가 마감하면 결과가 다 같이 보임
+const VOTE_OPTS = ['크리스마스 선물', '황채아 선물', '닭발 선물', '손톱깎이'];
+const VOTE_ETC = VOTE_OPTS.length + 1;
+function voteTally(data, players){
+  const rows = VOTE_OPTS.map((label, i) => ({c: i + 1, label, n: 0})).concat([{c: VOTE_ETC, label: '기타', n: 0}]), etc = [];
+  Object.keys(data || {}).forEach(pid => {
+    if (players && !players[pid]) return;
+    const v = data[pid] || {}, row = rows[Number(v.c) - 1]; if (!row) return;
+    row.n++; if (row.c === VOTE_ETC && v.t) etc.push(String(v.t).slice(0, 20));
+  });
+  return {rows, etc, total: rows.reduce((s, r) => s + r.n, 0)};
+}
+function voteList(v){ return Array.isArray(v) ? v.filter(x => x != null) : (v && typeof v === 'object' ? Object.keys(v).map(k => v[k]) : []); }
+// 결과 막대: u = 글자 크기 단위('px' 폰 · 'vh' 큰 화면), k = 배율
+function voteResultHtml(res, k, u){
+  const rows = voteList(res.rows), etc = voteList(res.etc), max = Math.max(1, ...rows.map(r => Number(r.n) || 0)), top = Math.max(...rows.map(r => Number(r.n) || 0), 0);
+  const f = x => (x * k) + u;
+  return rows.map(r => { const n = Number(r.n) || 0, win = top > 0 && n === top;
+    return `<div style="padding:${f(.5)} 0"><div style="display:flex;align-items:baseline;gap:${f(.6)};font-weight:${win ? 900 : 700};font-size:${f(1)}"><span style="flex:1;min-width:0">${r.c}. ${escHtml(r.label)}${win ? ' 👑' : ''}</span><span style="flex:none;font-weight:900;color:${win ? 'var(--accent)' : 'inherit'}">${n}표</span></div>
+      <div style="height:${f(.7)};border-radius:99px;background:var(--line);margin-top:${f(.3)};overflow:hidden"><div style="height:100%;width:${Math.round(n / max * 100)}%;border-radius:99px;background:${win ? 'var(--accent)' : 'var(--gold)'}"></div></div></div>`; }).join('') +
+    (etc.length ? `<div style="margin-top:${f(.6)};font-size:${f(.9)}"><b>기타 의견</b> · ${etc.map(escHtml).join(' · ')}</div>` : '') +
+    `<div style="margin-top:${f(.6)};font-size:${f(.8)};opacity:.7">모두 ${Number(res.total) || 0}명 투표</div>`;
+}
+function escHtml(s){ return String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
 
 
 // ───────── 방 뽑기 (옛날 파친코) · 참가자 화면 · 사회자 콘솔 · 큰 화면이 같이 씀
@@ -1493,6 +1518,7 @@ function screenKeyNow(){
   if (ph === 'result') return 'result|' + r + '|' + JSON.stringify([ST.result, cfg]) + (g === 'ennea' || g === 'bal' ? JSON.stringify(players) : '');
   if (g === 'tug') return ['tug', r, ST.a, ST.b, myTeam(), JSON.stringify(cfg.teamNames||{})].join('|');
   if (g === 'tug5') return ['tug5', r, myTeam(), JSON.stringify(cfg.teamNames||{}), asList(ST.teams).join(','), (ST.tg || {}).n, (ST.tg || {}).done ? 1 : 0].join('|');
+  if (g === 'vote') return ['vote', r, JSON.stringify((play||{})[PID]||0), L.vEtc ? 1 : 0].join('|');
   if (g === 'nunchi') return ['nunchi', r, inAlive()].join('|');
   if (g === 'mugung') return ['mugung', r, inAlive(), L.out, L.fin].join('|');
   if (g === 'ennea') return ['ennea', r, enDone(), L.en ? L.en.review : 0].join('|');
@@ -1523,6 +1549,7 @@ function buildScreen(){
   if (ST.phase === 'result') return resultView();
   if (g === 'tug') return tugView();
   if (g === 'tug5') return tug5View();
+  if (g === 'vote') return voteView();
   if (g === 'nunchi') return nunchiView();
   if (g === 'mugung') return mugungView();
   if (g === 'ennea') return enneaView();
@@ -1556,6 +1583,7 @@ function bindScreen(){
   if (pb) pb.addEventListener('pointerdown', onPianoPress, {passive:false});
   if ($('dCv')) setupCanvas();
   if (ST.game === 'bomb') bindBomb();
+  if (ST.game === 'vote' && ST.phase === 'live') bindVote();
   const tb2 = $('tBtn');
   if (tb2) tb2.addEventListener('pointerdown', onT10Press, {passive:false});
   if (TQ_GAMES.includes(ST.game)) bindTq();
@@ -1752,6 +1780,7 @@ const RULES = {
   room: ['2인 1실 · 구슬 두 개가 한 방에 떨어져요', '버튼을 누르면 내 구슬이 떨어져요', '어느 방에 떨어질지는 아무도 몰라요 · 가운데가 로얄'],
   tug5: ['모든 팀이 동시에 ' + TUG5_SECONDS + '초 동안 버튼을 연타해요 · 많이 당긴 팀이 이겨요', '세 판을 다르게: 기본 → 릴레이(4초씩 차례로 한 명만) → 깜깜이(줄이 안 보임)', '판마다 1등부터 점수 · 세 판 합계로 순위'],
   tug: ['두 팀이 10초 동안 버튼을 연타해요', '팀 평균 연타수가 높은 쪽으로 줄이 끌려가요', '안 뛰는 팀은 관전하면서 응원!'],
+  vote: ['하나만 골라요', '5번 기타는 직접 적어요', '마감 전까지 바꿀 수 있고, 사회자가 마감하면 결과가 다 같이 보여요'],
   nunchi: ['1부터 차례로, 남이 안 누를 것 같을 때 「지금!」', '0.3초 안에 같이 누르면 둘 다 탈락', '마지막까지 못 누른 한 명도 탈락'],
   mugung: ['세 판 해요 · 판이 갈수록 골인이 멀어지고 마지막 판은 점수 2배', '초록불일 때 버튼을 연타해서 앞으로', '빨간불에 누르면 바로 탈락', '먼저 골인한 순서대로 1·2·3등'],
   bal: ['둘 중 하나를 22번 골라요 (1분)', '정답 없어요 · 고민 말고 끌리는 쪽으로', '사회자가 팀 발표를 누르면 답이 많이 겹치는 사람끼리 팀이 돼요'],
@@ -1860,6 +1889,28 @@ function tickTug5(){
 }
 
 // ── 눈치게임
+function voteView(){
+  const mine = (play||{})[PID] || {}, c = Number(mine.c) || 0, etcOpen = !!L.vEtc || c === VOTE_ETC;
+  const opt = (i, label) => { const sel = c === i && !(L.vEtc && i !== VOTE_ETC);
+    return `<button class="btn" data-vote="${i}" style="display:flex;gap:12px;align-items:center;text-align:left;margin-top:10px;font-size:18px;padding:18px 16px;${sel ? 'background:var(--gold);color:#fff' : 'background:var(--panel);color:var(--ivory);border:1px solid var(--line)'}"><span style="font-weight:900;opacity:.7">${i}</span><span style="flex:1">${esc(label)}</span><span>${sel ? '✓' : ''}</span></button>`; };
+  const etc = etcOpen ? `<div class="card" style="margin-top:10px"><input id="vInp" maxlength="20" autocomplete="off" placeholder="직접 적기 (20자까지)" value="${esc(c === VOTE_ETC ? (mine.t || '') : '')}" style="width:100%;box-sizing:border-box;padding:14px;border-radius:12px;border:1px solid var(--line);font-size:17px;font-family:inherit">
+      <button class="btn" id="vSend" style="margin-top:8px;background:var(--ivory);color:var(--ink)">${c === VOTE_ETC ? '기타 의견 고치기' : '기타로 투표'}</button></div>` : '';
+  const status = c ? `<div class="center" style="margin-top:14px;font-weight:900;color:var(--gold)">✓ ${c}번${c === VOTE_ETC && mine.t ? ' (' + esc(mine.t) + ')' : ''}에 투표했어요</div><div class="muted center">마감 전까지 바꿀 수 있어요</div>`
+    : `<div class="muted center" style="margin-top:14px">아직 투표 전이에요</div>`;
+  return `<div class="center" style="padding:10px 0 2px"><div style="font-size:24px;font-weight:900">하나만 골라 주세요</div><div class="muted" style="margin-top:4px">사회자가 마감하면 결과가 다 같이 보여요</div></div>
+    ${VOTE_OPTS.map((l, i) => opt(i + 1, l)).join('')}${opt(VOTE_ETC, '기타 (작성하기)')}${etc}${status}`;
+}
+function bindVote(){
+  const path = () => R('play/vote/' + ST.round + '/' + PID);
+  document.querySelectorAll('[data-vote]').forEach(b => b.onclick = () => {
+    if (!PID || !ST.round) return;
+    const i = Number(b.dataset.vote);
+    if (i === VOTE_ETC){ L.vEtc = true; render(); setTimeout(() => { const e = $('vInp'); if (e) e.focus(); }, 60); return; }
+    L.vEtc = false; set(path(), {c: i}); render();
+  });
+  const s = $('vSend');
+  if (s) s.onclick = () => { const e = $('vInp'), t = (e.value || '').trim().slice(0, 20); if (!t){ e.focus(); return; } L.vEtc = false; set(path(), {c: VOTE_ETC, t}); render(); };
+}
 function nunchiView(){
   const btn = inAlive()
     ? `<button class="btn huge" id="nBtn">지금!</button>`
@@ -2686,6 +2737,9 @@ function resultView(){
              : `<div class="banner" style="background:var(--ivory)">무승부!</div>`) +
       `<div class="card"><div class="row"><span class="dot" style="background:${teamColor(res.a)}"></span><span style="flex:1;font-weight:700">${esc(teamName(cfg,res.a))}</span><span class="muted">평균 ${Number(res.avgA).toFixed(1)}회 · 합계 ${res.sumA}</span></div>
       <div class="row"><span class="dot" style="background:${teamColor(res.b)}"></span><span style="flex:1;font-weight:700">${esc(teamName(cfg,res.b))}</span><span class="muted">평균 ${Number(res.avgB).toFixed(1)}회 · 합계 ${res.sumB}</span></div></div>`;
+  } else if (res.kind === 'vote'){
+    const rows = voteList(res.rows), top = Math.max(0, ...rows.map(r => Number(r.n) || 0)), wins = rows.filter(r => top > 0 && Number(r.n) === top);
+    body = `<div class="banner" style="background:var(--accent)">${wins.length ? wins.map(r => esc(r.label)).join(' · ') + (wins.length > 1 ? ' 동률!' : '!') : '투표 없음'}</div><div class="card">${voteResultHtml(res, 16, 'px')}</div>`;
   } else if (res.kind === 'nunchi'){
     const surv = (res.survivors||[]).includes(PID), lost = (res.losers||[]).includes(PID);
     body = `<div class="banner" style="background:${surv ? 'var(--gold)' : 'var(--ivory)'}">${surv ? '살아남았어요!' : (lost ? '아쉽게 탈락' : '눈치게임 끝')}</div>
