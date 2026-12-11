@@ -1,0 +1,1781 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>큰 화면 — 교육 팀빌딩</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700;900&display=swap" rel="stylesheet">
+<style>
+:root{--ivory:#1A2332;--navy:#F5F2EC;--panel:#fff;--line:#E5E1D8;--sub:#6B7280;--accent:#B8341B;--gold:#1A6BB8;--ink:#fff}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%}
+body{font-family:"Noto Sans KR",'Pretendard Variable',Pretendard,-apple-system,sans-serif;background:var(--navy);color:var(--ivory);overflow:hidden;font-size:1.6vh}
+.wrap{height:100vh;display:flex;flex-direction:column;padding:4vh 4vw 3vh;gap:3vh}
+.top{display:flex;justify-content:space-between;align-items:flex-end}
+.org{font-size:2vh;font-weight:700;letter-spacing:.2em;color:var(--sub)}
+.title{font-size:5vh;font-weight:900;margin-top:.5vh}
+.body{flex:1;display:flex;gap:2.4vw;min-height:0}
+.stage{flex:1;background:var(--panel);border:1px solid var(--line);border-radius:3vh;padding:4vh 3vw;display:flex;flex-direction:column;justify-content:center;gap:3vh;min-width:0;transition:background .15s}
+.side{width:30vw;display:flex;flex-direction:column;gap:2vh}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:2.6vh;padding:2.4vh 2vw}
+.sec-t{font-size:1.9vh;font-weight:700;letter-spacing:.16em;color:var(--gold);margin-bottom:1.2vh}
+.row{display:flex;align-items:center;gap:1vw;padding:.9vh 0;font-size:2.6vh}
+.num{width:3vw;font-weight:900;color:var(--gold)}
+.dot{width:1.6vh;height:1.6vh;border-radius:99px;flex:none}
+.huge{font-size:18vh;font-weight:900;line-height:1;text-align:center;font-variant-numeric:tabular-nums}
+.gl{display:flex;justify-content:space-between;font-size:4vh;font-weight:900}
+.gauge{position:relative;height:6.5vh;border-radius:99px;overflow:hidden}
+.gauge .fill{height:100%;transition:width .15s linear}
+.gauge .mid{position:absolute;top:0;left:50%;width:.5vh;height:100%;background:var(--ink)}
+.sub{color:var(--sub);font-size:2.6vh}
+.strike{text-decoration:line-through;color:var(--sub)}
+.foot{font-size:2vh;color:var(--sub)}
+.list{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:3vw}
+.wrap{padding-top:0}
+.top{background:#1A2332;color:#fff;margin:0 -4vw;padding:3vh 4vw 2.4vh}
+.top .org{color:rgba(255,255,255,.65);letter-spacing:.05em;font-weight:500}
+.top .sub{color:rgba(255,255,255,.7)}
+.gauge .mid{background:#1A2332}
+.stage.lit{--ivory:#fff;--ink:#1A2332;--sub:rgba(255,255,255,.85);--panel:rgba(0,0,0,.2);--line:rgba(255,255,255,.3);--gold:#FFE08A;--accent:#FFD0C4;color:#fff}
+#tqB{max-height:100%;overflow:auto;align-self:flex-start}
+#tqB.two{display:block !important;column-count:2;column-gap:2.4vh;max-width:none !important;height:100%}
+#tqB.two>*{margin-bottom:2vh}
+#tqB.two .card,#tqB.two>*:not(:has(.card)){break-inside:avoid}
+#tqB.two .card{margin-bottom:1.6vh}
+.body.wide .side{display:none}
+#tqB .card{background:var(--panel);border:1px solid var(--line);border-radius:2vh;padding:2vh 3vh}
+#tqB .muted{color:var(--sub)}
+#tqB .num{width:5vh;font-weight:900;color:var(--gold)}
+#tqB .row{display:flex;gap:1.5vh;align-items:center;padding:1.2vh 0;border-bottom:1px solid var(--line)}
+#tqB .row:last-child{border-bottom:0}
+#tqB .dot{width:1.8vh;height:1.8vh;border-radius:50%;flex:none}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="top"><div><div class="org">교육 팀빌딩</div><div class="title" id="title">게임</div></div><div class="sub" id="count"></div></div>
+  <div class="body">
+    <div class="stage" id="stage"></div>
+    <div class="side">
+      <div class="card"><div class="sec-t" id="teamsT">팀 순위</div><div id="teams"></div></div>
+      <div class="card" style="flex:1;overflow:hidden"><div class="sec-t">개인 MVP</div><div id="mvp"></div></div>
+    </div>
+  </div>
+  <div class="foot" id="foot"></div>
+</div>
+<script type="module">
+import { initializeApp, getApps, getApp } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js";
+import { getDatabase, ref, onValue } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-database.js";
+
+const firebaseConfig = {
+  apiKey: "AIzaSyB186Tg9fsrnR-K_lufo4X5iY9OVpgDeHk",
+  authDomain: "knewu24th-15ebc.firebaseapp.com",
+  databaseURL: "https://knewu24th-15ebc-default-rtdb.asia-southeast1.firebasedatabase.app",
+  projectId: "knewu24th-15ebc",
+  storageBucket: "knewu24th-15ebc.firebasestorage.app",
+  messagingSenderId: "617159229534",
+  appId: "1:617159229534:web:360195e7b3bc5a38b034cf"
+};
+const app = getApps().length ? getApp() : initializeApp(firebaseConfig);
+const db = getDatabase(app);
+
+// ===== 공통 (host / index / board 동일) =====
+const EDU = true;   // 교육용(edu/) 빌드에서 true: 이름·조 입력 입장, 방 뽑기 없음, 데이터 칸 따로
+const ROOT = EDU ? 'edu_2026' : 'workshop_2026';
+const SK = EDU ? 'ed26_' : 'ws26_';   // 폰 저장 키 (같은 주소 아래라 워크숍과 안 섞이게)
+const TEAM_COLORS = {1:'#C8452A',2:'#1A6BB8',3:'#A86A12',4:'#1F8A70',5:'#6D4AB8',6:'#B5476E',7:'#3B7A9E',8:'#7A6A2E'};
+const TEAM_WORD = EDU ? '조' : '팀';
+const DEFAULT_TEAM_NAMES = {1:'1'+TEAM_WORD,2:'2'+TEAM_WORD,3:'3'+TEAM_WORD,4:'4'+TEAM_WORD,5:'5'+TEAM_WORD,6:'6'+TEAM_WORD,7:'7'+TEAM_WORD,8:'8'+TEAM_WORD};
+const TEAM_MAX = EDU ? 8 : 5;
+const NUNCHI_WINDOW = 300;   // ms 안에 같이 누르면 동시
+const MUGUNG_GRACE = 250;    // 빨간불 받은 직후 봐주는 시간(ms)
+const TUG_SECONDS = 10;
+const COUNTDOWN_MS = 3500;
+const GAME_TITLES = {card:'카드 교환', vote:'투표', lobby:'대기', room:'랜덤 숙소 배정', tug:'폰 줄다리기', tug5:'다 같이 줄다리기', nunchi:'눈치게임', mugung:'무궁화 꽃이 피었습니다',
+  ennea:'에니어그램 팀 짜기', bal:'밸런스 팀 짜기', piano:'인간 피아노', draw:'릴레이 캐치마인드', bomb:'폭탄 해체', t10:'10초 맞히기', end:'최종 순위 발표', minor:'소수파 생존', chicken:'풍선 불기', telep:'텔레파시', order:'순서 맞히기', ox:'노동법 O/X', numq:'숫자 감 잡기', clue:'단서 추리', invest:'타임머신 투자'};
+const PLAY_GAMES = ['card','vote','bal','ennea','tug','tug5','nunchi','mugung','piano','draw','bomb','t10','minor','chicken','telep','order','numq','clue','invest','ox'];
+
+function esc(t){ return String(t==null?'':t).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
+function teamName(cfg, t){ return (cfg && cfg.teamNames && cfg.teamNames[t]) || DEFAULT_TEAM_NAMES[t] || '미배정'; }
+function teamColor(t){ return TEAM_COLORS[t] || '#2C4176'; }
+function teamCount(cfg){ const n = cfg && Number(cfg.teamCount); return (n >= (EDU ? 2 : 3) && n <= TEAM_MAX) ? n : 5; }   // 기본 5팀 (15명이면 3명씩)
+function teamList(cfg){ const n = teamCount(cfg); const a=[]; for(let i=1;i<=n;i++) a.push(i); return a; }
+// 줄임 직책 → 넓은 화면에 쓰는 풀네임 (데이터·좁은 화면은 줄임말 그대로)
+const ROLE_FULL = {'수석':'수석부위원장', '손課':'손혜석과장', '사무長':'사무처장', '기획長':'기획처장', '대협長':'대외협력본부장', '총무':'총무국장', '조직':'조직쟁의실장', '기획':'기획국장', '정책':'정책국장', '복지':'복지국장', '산안':'산안국장', '교문':'교문국장', '홍部':'홍수정부장', '김次':'김종찬차장', '이課':'이경현과장'};
+function nm(name){ return ROLE_FULL[name] || name; }
+function fullName(players, pid){ return nm(playerName(players, pid)); }
+function playerName(players, pid){ return (players && players[pid] && players[pid].name) || '(나감)'; }
+function teamMembers(players, t){
+  return Object.keys(players||{}).filter(pid => players[pid] && Number(players[pid].team) === t)
+    .sort((x,y)=> (players[x].at||0) - (players[y].at||0));
+}
+
+// ── 다 같이 줄다리기: 모든 팀이 동시에. 팀 평균 연타수가 전체 평균보다 많으면 표식이 우리 쪽으로
+const TUG5_SECONDS = 12, TUG5_TURN = 4000;
+// 세 판을 서로 다른 방식으로: 기본 → 릴레이(4초씩 한 명만) → 깜깜이(줄이 안 보임)
+const TUG5_MODES = [{k: 'basic', n: '기본', d: '다 같이 ' + TUG5_SECONDS + '초 연타'}, {k: 'relay', n: '릴레이', d: '4초씩 차례로 한 명만 당겨요'}, {k: 'blind', n: '깜깜이', d: '줄이 안 보여요 · 끝나고 공개'}];
+function tug5Mode(tg){ return TUG5_MODES[Math.max(0, Math.min(TUG5_MODES.length, Number((tg || {}).n) || 1) - 1)]; }
+// 릴레이: 지금 당길 차례인 팀원 (입장 순서대로 4초씩 돌아감)
+function tug5Turn(players, t, startAt, tnow){ const mem = teamMembers(players, t); if (!mem.length) return null; return mem[Math.max(0, Math.floor((tnow - startAt) / TUG5_TURN)) % mem.length]; }
+// 판 점수: 1등부터 팀 수만큼 (5팀이면 5·4·3·2·1), 한 번도 안 당긴 팀은 0
+function tug5RoundPts(st){ const o = {}; st.rows.forEach(x => o[x.t] = x.avg > 0 ? st.rows.length - x.rank + 1 : 0); return o; }
+function tug5Stats(players, taps, teams, relay){
+  const rows = teams.map(t => { const mem = teamMembers(players, t); let sum = 0; mem.forEach(pid => { sum += Math.max(0, Number((taps || {})[pid]) || 0); });
+    return {t, n: mem.length, sum, avg: relay ? sum : (mem.length ? sum / mem.length : 0)}; });   // 릴레이는 한 번에 한 명이라 합계로 비교
+  const mean = rows.length ? rows.reduce((s, x) => s + x.avg, 0) / rows.length : 0, scale = 0.3 * Math.max(mean, 10);
+  rows.forEach(x => { x.pos = 0.5 + 0.42 * Math.max(-1, Math.min(1, (x.avg - mean) / scale)); });   // 0 = 가운데, 0.5 = 출발선, 1 = 우리 쪽 끝
+  let rank = 0, prev = null; rows.slice().sort((a, b) => b.avg - a.avg).forEach((x, i) => { if (prev === null || x.avg !== prev){ rank = i + 1; prev = x.avg; } x.rank = rank; });
+  return {rows, mean, unit: relay ? '합계' : '평균', dp: relay ? 0 : 1};
+}
+function tug5Svg(st, cfg, hide){
+  const n = st.rows.length, cx = 430, cy = 400, Rr = 250, out = [];
+  st.rows.forEach((x, i) => {
+    const a = (-90 + 360 / n * i) * Math.PI / 180, c = Math.cos(a), s = Math.sin(a), ex = cx + Rr * c, ey = cy + Rr * s, col = teamColor(x.t);
+    out.push(`<line x1="${cx}" y1="${cy}" x2="${ex.toFixed(0)}" y2="${ey.toFixed(0)}" stroke="#B9A77C" stroke-width="12" stroke-linecap="round"/><line x1="${cx}" y1="${cy}" x2="${ex.toFixed(0)}" y2="${ey.toFixed(0)}" stroke="#8C7A52" stroke-width="12" stroke-dasharray="3 9" opacity=".55"/>`);
+    const sx = cx + Rr * .5 * c, sy = cy + Rr * .5 * s;
+    out.push(`<line x1="${(sx + 18 * s).toFixed(0)}" y1="${(sy - 18 * c).toFixed(0)}" x2="${(sx - 18 * s).toFixed(0)}" y2="${(sy + 18 * c).toFixed(0)}" stroke="#1A2332" stroke-width="3" opacity=".35"/>`);
+    const ps = hide ? .5 : x.pos, mx = cx + Rr * ps * c, my = cy + Rr * ps * s;
+    out.push(`<circle cx="${mx.toFixed(1)}" cy="${my.toFixed(1)}" r="22" fill="${col}" stroke="#fff" stroke-width="4"/><text x="${mx.toFixed(1)}" y="${(my + 7).toFixed(1)}" text-anchor="middle" font-size="20" font-weight="900" fill="#fff">${hide ? '?' : x.rank}</text>`);
+    const lx = cx + (Rr + 66) * c, ly = cy + (Rr + 48) * s;
+    out.push(`<rect x="${(lx - 76).toFixed(0)}" y="${(ly - 31).toFixed(0)}" width="152" height="62" rx="12" fill="#fff" stroke="${col}" stroke-width="3"/><text x="${lx.toFixed(0)}" y="${(ly - 4).toFixed(0)}" text-anchor="middle" font-size="21" font-weight="900" fill="${col}">${esc(String(teamName(cfg, x.t)).slice(0, 7))}</text><text x="${lx.toFixed(0)}" y="${(ly + 19).toFixed(0)}" text-anchor="middle" font-size="14" fill="#6B7280">${hide ? '? ? ?' : (st.unit || '평균') + ' ' + Number(x.avg).toFixed(st.dp == null ? 1 : st.dp) + '회'}</text>`);
+  });
+  out.push(`<circle cx="${cx}" cy="${cy}" r="20" fill="#1A2332"/><circle cx="${cx}" cy="${cy}" r="8" fill="#F5F2EC"/>`);
+  return `<svg viewBox="0 0 860 790" style="width:100%;height:100%;display:block" preserveAspectRatio="xMidYMid meet">${out.join('')}</svg>`;
+}
+function tug5Bar(x, big){
+  const h = big ? 16 : 8, d = big ? 34 : 14;
+  return `<div style="position:relative;height:${h}px;background:var(--line);border-radius:${h / 2}px"><div style="position:absolute;left:50%;top:${-(big ? 5 : 3)}px;width:${big ? 3 : 2}px;height:${h + (big ? 10 : 6)}px;background:#1A2332;opacity:.4"></div>
+    <div style="position:absolute;left:${(x.pos * 100).toFixed(1)}%;top:${(h - d) / 2}px;width:${d}px;height:${d}px;margin-left:${-d / 2}px;border-radius:50%;background:${teamColor(x.t)};border:${big ? 4 : 2}px solid #fff;box-sizing:border-box"></div></div>`;
+}
+
+// ── 줄다리기: 팀 평균 연타수로 비교 (인원 다른 팀도 공정)
+function tugStats(players, taps, a, b){
+  const res = {};
+  [a,b].forEach(t=>{
+    const mem = teamMembers(players, t);
+    let sum = 0;
+    mem.forEach(pid=>{ sum += Math.max(0, Number((taps||{})[pid])||0); });
+    res[t] = {sum, n: mem.length, avg: mem.length ? sum/mem.length : 0};
+  });
+  const A = res[a].avg, B = res[b].avg, tot = A + B;
+  res.share = tot > 0 ? A / tot : 0.5;          // a팀 쪽 비율 0~1
+  res.winner = (A === B) ? 0 : (A > B ? a : b);
+  return res;
+}
+
+// ── 눈치게임 판정
+// alive: 참가자 pid 목록, presses: {pid: 서버시각(ms)}
+// 같은 숫자 = 그 숫자를 처음 누른 사람 기준 windowMs 안에 누른 사람들 → 모두 탈락
+// 한 명만 남으면 끝, 그 사람이 꼴찌 탈락 (그 뒤 누른 건 무효)
+function judgeNunchi(alive, presses, windowMs){
+  windowMs = windowMs || NUNCHI_WINDOW;
+  const aliveSet = new Set(alive);
+  const list = Object.keys(presses||{})
+    .filter(pid => aliveSet.has(pid) && typeof presses[pid] === 'number')
+    .map(pid => ({pid, ts: presses[pid]}))
+    .sort((x,y)=> (x.ts - y.ts) || (x.pid < y.pid ? -1 : 1));
+  const groups = [];
+  list.forEach(p=>{
+    const g = groups[groups.length-1];
+    if (g && p.ts - g.first < windowMs) g.pids.push(p.pid);
+    else groups.push({pids:[p.pid], first:p.ts});
+  });
+  let num = 0, remaining = alive.length, ended = remaining <= 1;
+  const rows = [], safe = [], out = [];
+  for (const g of groups){
+    if (ended) break;
+    num++;
+    if (g.pids.length === 1){ safe.push(g.pids[0]); rows.push({num, pids:g.pids.slice(), kind:'safe'}); }
+    else { g.pids.forEach(p=>out.push(p)); rows.push({num, pids:g.pids.slice(), kind:'clash'}); }
+    remaining -= g.pids.length;
+    if (remaining <= 1) ended = true;
+  }
+  const done = new Set(safe.concat(out));
+  const unpressed = alive.filter(p => !done.has(p));
+  return {rows, next: num + 1, safe, out, unpressed, ended, last: ended ? unpressed.slice() : []};
+}
+
+// ── 무궁화 순위: 골인 순 → 생존자 진행도 순 → 탈락자
+// 무궁화 세 판: 판이 갈수록 골인까지 멀어지고(신호 턴이 늘어남), 마지막 판은 점수 2배
+const MUG_ROUNDS = [{goal: 30, mult: 1}, {goal: 50, mult: 1}, {goal: 80, mult: 2}];
+function rankMugung(alive, prog, goal){
+  const rows = alive.map(pid=>{
+    const d = (prog||{})[pid] || {};
+    return {pid, p: Math.min(goal, Math.max(0, Number(d.p)||0)), out: !!d.out, fin: (typeof d.fin === 'number') ? d.fin : null};
+  });
+  rows.sort((x,y)=>{
+    const gx = x.out ? 2 : (x.fin != null ? 0 : 1), gy = y.out ? 2 : (y.fin != null ? 0 : 1);
+    if (gx !== gy) return gx - gy;
+    if (gx === 0) return x.fin - y.fin;
+    return y.p - x.p;
+  });
+  let r = 0;
+  rows.forEach(row=>{ row.rank = row.out ? null : ++r; });
+  return rows;
+}
+function mugungAllDone(alive, prog){
+  return alive.length > 0 && alive.every(pid=>{ const d = (prog||{})[pid] || {}; return d.out || typeof d.fin === 'number'; });
+}
+const MUGUNG_POINTS = [3,2,1];
+
+// Firebase 는 배열을 객체로 돌려줄 때가 있어서 받자마자 배열로 맞춤
+function asList(v){ return Array.isArray(v) ? v.filter(x => x != null) : Object.values(v || {}); }
+function normState(s){
+  s = s || {game:'lobby'};
+  if (s.alive) s.alive = asList(s.alive);
+  if (s.result) ['survivors','losers','survivorNames','loserNames','rows'].forEach(k => { if (s.result[k]) s.result[k] = asList(s.result[k]); });
+  return s;
+}
+
+// 균등 랜덤 배정 (인원 차이 최대 1명)
+function balancedAssign(pids, n, rnd){
+  rnd = rnd || Math.random;
+  const a = pids.slice();
+  for (let i=a.length-1;i>0;i--){ const j = Math.floor(rnd()*(i+1)); const t=a[i]; a[i]=a[j]; a[j]=t; }
+  const out = {};
+  a.forEach((pid,i)=>{ out[pid] = (i % n) + 1; });
+  return out;
+}
+
+// ── 팀 순위 공통 점수 (1·2·3위)
+const TEAM_RANK_POINTS = [3,2,1];
+
+// ── 인간 피아노
+const PIANO_COLORS = [{n:'빨강',c:'#EF5A5A'},{n:'파랑',c:'#3E8EF0'},{n:'노랑',c:'#F2C744'},{n:'초록',c:'#3FB66E'},{n:'보라',c:'#B18CF2'}];
+function makeSeq(len, k, rnd){
+  rnd = rnd || Math.random; k = Math.max(1, Math.min(PIANO_COLORS.length, k));
+  const a = [];
+  for (let i=0;i<len;i++) a.push(Math.floor(rnd()*k));
+  if (k > 1){ for (let c=0;c<k && c<len;c++){ if (!a.includes(c)) a[Math.floor(rnd()*len)] = c; } }  // 모든 색이 한 번은 나오게(가능하면)
+  return a;
+}
+// 팀 진행: {pos, miss, fin(ms)} → 완주 순 → 진행 순
+function rankTeamProgress(teams, prog){
+  const rows = teams.map(t => { const d = (prog||{})[t] || {}; return {team:t, pos:Number(d.pos)||0, miss:Number(d.miss)||0, fin:(typeof d.fin==='number')?d.fin:null}; });
+  rows.sort((x,y) => {
+    if ((x.fin!=null) !== (y.fin!=null)) return x.fin!=null ? -1 : 1;
+    if (x.fin!=null) return x.fin - y.fin;
+    return (y.pos - x.pos) || (x.miss - y.miss);
+  });
+  rows.forEach((r,i) => r.rank = i+1);
+  return rows;
+}
+
+// ── 릴레이 캐치마인드
+const DRAW_WORDS = ['단체교섭','파업','송전탑','전봇대','변압기','정전','월급날','회식','노래방','출장','야근','워크숍','명함','악수','현수막','확성기',
+  '눈사람','크리스마스트리','산타','붕어빵','군고구마','호떡','김장','스키장','펭귄','기린','코끼리','문어','라면','삼겹살','치킨','소주','등산','낚시',
+  '골프','자전거','비행기','지하철','엘리베이터','우산','안경','넥타이','시계','전구','콘센트','건전지','태풍','무지개','사과나무','해바라기'];
+function normAns(s){ return String(s||'').replace(/[\s.,!?~·]/g,'').toLowerCase(); }
+function drawTurn(st, t){
+  const order = asList(st.order), secs = (Number(st.secs)||4)*1000;
+  if (!order.length || t < st.startAt) return {idx:-1, pid:null, remain:0, drawing:false};
+  const i = Math.floor((t - st.startAt) / secs);
+  if (i >= order.length) return {idx:order.length, pid:null, remain:0, drawing:false};
+  return {idx:i, pid:order[i], remain: secs - ((t - st.startAt) % secs), drawing:true};
+}
+// strokes: {key:{c,w,p:"x,y;x,y"}} 좌표 0~1000
+function paintStrokes(ctx, size, strokes, done){
+  Object.keys(strokes||{}).sort().forEach(k => {
+    if (done && done.has(k)) return;
+    const s = strokes[k]; if (!s || !s.p) return;
+    const pts = String(s.p).split(';').map(q => q.split(',').map(Number)).filter(q => q.length===2 && !isNaN(q[0]));
+    if (!pts.length) return;
+    ctx.strokeStyle = s.c || '#21242B'; ctx.lineWidth = (Number(s.w)||7) * size / 1000; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+    ctx.beginPath(); ctx.moveTo(pts[0][0]*size/1000, pts[0][1]*size/1000);
+    if (pts.length === 1) ctx.lineTo(pts[0][0]*size/1000 + 0.1, pts[0][1]*size/1000);
+    for (let i=1;i<pts.length;i++) ctx.lineTo(pts[i][0]*size/1000, pts[i][1]*size/1000);
+    ctx.stroke();
+    if (done) done.add(k);
+  });
+}
+const DRAW_PENS = [{n:'검정',c:'#21242B'},{n:'빨강',c:'#D63A2F'},{n:'파랑',c:'#2F6FD6'}];
+
+// ── 폭탄 해체
+const WIRE_COLORS = ['빨강','파랑','노랑','흰색','검정'];
+const WIRE_HEX = {'빨강':'#EF5A5A','파랑':'#3E8EF0','노랑':'#F2C744','흰색':'#F5F2EA','검정':'#15161A'};
+const BTN_COLORS = ['빨강','파랑','노랑','흰색'];
+const BTN_LABELS = ['중단','누르기','폭발','대기'];
+const KEY_COLS = [
+  ['★','◇','Ω','▲','ψ','●','¶'],
+  ['◆','★','¶','∞','□','Ω','ж'],
+  ['△','ψ','■','ж','◇','∞','λ'],
+  ['●','λ','☆','§','▲','■','※']
+];
+const WIRE_RULES = ['빨간 선이 하나도 없으면 → 두 번째 선','마지막 선이 흰색이면 → 마지막 선','파란 선이 두 개 이상이면 → 마지막 파란 선','노란 선이 딱 하나면 → 첫 번째 선','그 밖에는 → 세 번째 선'];
+const BUTTON_RULES = ['글자가 「폭발」이면 → 꾹 누르기','빨간 버튼에 글자가 「중단」이면 → 짧게 한 번','일련번호 마지막 숫자가 짝수면 → 꾹 누르기','노란 버튼이면 → 짧게 한 번','그 밖에는 → 꾹 누르기'];
+function solveWires(w){
+  const n = w.length, cnt = c => w.filter(x => x===c).length;
+  if (!cnt('빨강')) return 1;
+  if (w[n-1] === '흰색') return n-1;
+  if (cnt('파랑') >= 2) return w.lastIndexOf('파랑');
+  if (cnt('노랑') === 1) return 0;
+  return 2;
+}
+function solveButton(btn, serial){
+  const last = Number(String(serial).slice(-1));
+  if (btn.label === '폭발') return 'hold';
+  if (btn.color === '빨강' && btn.label === '중단') return 'tap';
+  if (last % 2 === 0) return 'hold';
+  if (btn.color === '노랑') return 'tap';
+  return 'hold';
+}
+function keypadOrder(keys){
+  const col = KEY_COLS.find(c => keys.every(k => c.includes(k)));
+  return col ? keys.slice().sort((a,b) => col.indexOf(a) - col.indexOf(b)) : keys.slice();
+}
+function genBomb(rnd){
+  rnd = rnd || Math.random;
+  const pick = a => a[Math.floor(rnd()*a.length)];
+  const L = 'ABCDEFGHJKLMNPQRSTUVWXYZ';
+  const serial = pick(L) + Math.floor(rnd()*10) + pick(L) + '-' + Math.floor(rnd()*10) + Math.floor(rnd()*10);
+  const wires = []; const wn = 4 + Math.floor(rnd()*2);
+  for (let i=0;i<wn;i++) wires.push(pick(WIRE_COLORS));
+  const button = {color: pick(BTN_COLORS), label: pick(BTN_LABELS)};
+  let keys;
+  for (let tries=0; tries<200; tries++){
+    const col = pick(KEY_COLS).slice();
+    for (let i=col.length-1;i>0;i--){ const j=Math.floor(rnd()*(i+1)); const t=col[i]; col[i]=col[j]; col[j]=t; }
+    keys = col.slice(0,4);
+    if (KEY_COLS.filter(c => keys.every(k => c.includes(k))).length === 1) break;
+  }
+  return {serial, wires, button, keys};
+}
+function bombMods(d){ d = d || {}; return (d.w?1:0) + (d.b?1:0) + (d.ks?1:0); }
+function rankBomb(teams, prog){
+  const rows = teams.map(t => { const d = (prog||{})[t] || {}; return {team:t, mods:bombMods(d), strikes:Number(d.s)||0, exploded:!!d.x, at:(typeof d.at==='number')?d.at:null}; });
+  rows.sort((x,y) => {
+    if ((x.at!=null) !== (y.at!=null)) return x.at!=null ? -1 : 1;
+    if (x.at!=null) return x.at - y.at;
+    return (y.mods - x.mods) || (x.strikes - y.strikes);
+  });
+  rows.forEach((r,i) => r.rank = i+1);
+  return rows;
+}
+const BOMB_MAX_STRIKES = 3;
+
+// ── 10초 맞히기: data {pid: 누른 시각(ms, 시작 기준)}
+function rankT10(alive, data){
+  const rows = alive.map(pid => { const v = (data||{})[pid]; const ms = (typeof v==='number') ? v : null; return {pid, ms, err: ms==null ? null : Math.abs(ms - 10000)}; });
+  rows.sort((x,y) => (x.err==null) - (y.err==null) || (x.err - y.err));
+  let r = 0; rows.forEach(x => x.rank = x.err==null ? null : ++r);
+  return rows;
+}
+// ── 최종 발표: 팀을 점수순으로 세우고(동점은 같은 등수) 꼴찌부터 한 팀씩 공개, 마지막에 개인 MVP
+function endTeams(cfg, players, scores){
+  const ts = teamList(cfg).filter(t => teamMembers(players, t).length).map(t => ({t, s: Number(((scores || {}).team || {})[t]) || 0})).sort((x, y) => y.s - x.s);
+  let rank = 0, prev = null; ts.forEach((x, i) => { if (prev === null || x.s !== prev){ rank = i + 1; prev = x.s; } x.rank = rank; });
+  return ts;
+}
+function endMvp(players, scores){
+  const ps = Object.keys(players || {}).map(pid => ({pid, s: Number(((scores || {}).player || {})[pid]) || 0})).filter(x => x.s > 0).sort((x, y) => y.s - x.s);
+  let rank = 0, prev = null; ps.forEach((x, i) => { if (prev === null || x.s !== prev){ rank = i + 1; prev = x.s; } x.rank = rank; });
+  return ps;
+}
+// 폭죽: 화면 위에서 색종이가 떨어짐 (누르는 데 방해 안 됨, 4초 뒤 사라짐)
+function confettiBurst(){
+  try{
+    if (window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    if (!document.getElementById('cfCss')){ const st = document.createElement('style'); st.id = 'cfCss';
+      st.textContent = '@keyframes cfFall{0%{transform:translate3d(0,-12vh,0) rotate(0)}100%{transform:translate3d(var(--dx),112vh,0) rotate(var(--rot))}}.cf-wrap{position:fixed;inset:0;pointer-events:none;overflow:hidden;z-index:9999}.cf-wrap i{position:absolute;top:0;display:block;animation:cfFall var(--du) cubic-bezier(.2,.6,.4,1) var(--de) both}';
+      document.head.appendChild(st); }
+    const old = document.querySelector('.cf-wrap'); if (old) old.remove();
+    const w = document.createElement('div'); w.className = 'cf-wrap';
+    const cols = ['#C8452A','#1A6BB8','#A86A12','#1F8A70','#6D4AB8','#E8B923'];
+    let h = '';
+    for (let i = 0; i < 90; i++){
+      const sz = 6 + Math.random() * 8;
+      h += `<i style="left:${(Math.random() * 100).toFixed(1)}%;width:${sz.toFixed(0)}px;height:${(sz * (.4 + Math.random() * .8)).toFixed(0)}px;background:${cols[i % cols.length]};border-radius:${i % 3 ? '2px' : '50%'};--dx:${((Math.random() - .5) * 30).toFixed(0)}vw;--rot:${(360 + Math.random() * 720).toFixed(0)}deg;--du:${(2.2 + Math.random() * 1.6).toFixed(2)}s;--de:${(Math.random() * .9).toFixed(2)}s"></i>`;
+    }
+    w.innerHTML = h; document.body.appendChild(w);
+    setTimeout(() => w.remove(), 5000);
+  }catch(e){}
+}
+// 발표 단계가 1등 공개나 MVP 공개로 바뀐 순간에만 한 번 터뜨림
+let cfLast = '';
+function endFx(step, N){
+  const k = step >= N && N > 0 ? String(step) : '';
+  if (k && k !== cfLast) setTimeout(confettiBurst, 60);
+  cfLast = k;
+}
+// step 0 = 발표 전, 1..N = 꼴찌부터 N팀째까지 공개, N+1 = 개인 MVP 공개
+function endShown(ts, step){ return ts.map((x, i) => i >= ts.length - Math.max(0, Number(step) || 0)); }
+// 10초 맞히기 세 판: 숫자가 보이는 시간이 4초 → 3초 → 2초로 줄어듦. 세 판 오차 합계가 작은 순. 안 누른 판은 오차 10초로 침
+const T10_HIDE = [4000, 3000, 2000], T10_MISS = 10000;
+function t10Hide(tt){ return T10_HIDE[Math.max(0, Math.min(T10_HIDE.length, Number((tt || {}).n) || 1) - 1)]; }
+function t10Totals(alive, tot, cnt){
+  const rows = alive.map(pid => ({pid, tot: Number((tot || {})[pid]) || 0, cnt: Number((cnt || {})[pid]) || 0}));
+  rows.sort((x, y) => (y.cnt > 0) - (x.cnt > 0) || x.tot - y.tot);
+  let r = 0; rows.forEach(x => x.rank = x.cnt > 0 ? ++r : null);
+  return rows;
+}
+function fmtSec2(ms){ return (Math.max(0, ms)/1000).toFixed(2); }
+
+// ── 소수파 생존: votes {pid:'a'|'b'}
+const MINOR_PRESETS = [['짜장면','짬뽕'],['산','바다'],['여름','겨울'],['아침형','저녁형'],['소주','맥주'],['부먹','찍먹'],['강아지','고양이'],['비','눈'],
+  ['카톡','전화'],['고기','회'],['노래방','당구장'],['월요일','금요일'],['계란후라이 반숙','완숙'],['라면 꼬들','푹 퍼진'],['엘리베이터','계단']];
+function judgeMinor(alive, votes){
+  const a = [], b = [], none = [];
+  alive.forEach(pid => { const v = (votes||{})[pid]; (v==='a' ? a : v==='b' ? b : none).push(pid); });
+  let survivors, tie = false;
+  if (!a.length && !b.length) survivors = [];
+  else if (!a.length) survivors = b.slice();
+  else if (!b.length) survivors = a.slice();
+  else if (a.length === b.length){ survivors = a.concat(b); tie = true; }
+  else survivors = (a.length < b.length ? a : b).slice();
+  const sset = new Set(survivors);
+  return {a, b, none, survivors, out: alive.filter(p => !sset.has(p)), tie};
+}
+
+// ── 치킨 버튼: 0.25초마다 1점씩 오름
+const CHICKEN_STEP = 250;
+const CHICKEN_MIN = 4000, CHICKEN_MAX = 12000, CHICKEN_ROUNDS = 3, CHICKEN_GAP = 6000;   // 4~12초 사이에 터짐 · 3판 합산
+const CHICKEN_RANGE = (CHICKEN_MIN / 1000) + '~' + (CHICKEN_MAX / 1000) + '초';
+function chickenSec(startAt, t){ return (Math.max(0, t - startAt) / 1000).toFixed(1) + '초'; }
+function chickenTotals(ck, rows){ const tot = Object.assign({}, (ck && ck.tot) || {}); rows.forEach(x => { if (x.v) tot[x.pid] = (Number(tot[x.pid]) || 0) + x.v; }); return tot; }
+function rankTotals(alive, tot){ const rows = alive.map(pid => ({pid, v: Number((tot || {})[pid]) || 0})); rows.sort((x,y) => y.v - x.v); let r = 0; rows.forEach(x => x.rank = x.v > 0 ? ++r : null); return rows; }
+// 풍선: 크기는 지난 시간만으로 정해져서(터지는 시각과 무관) 언제 터질지 힌트가 안 됨
+function balloonHtml(id, potId, max, unit){
+  return `<div style="height:${max * 1.2}${unit};width:100%;display:flex;align-items:flex-end;justify-content:center">
+    <div id="${id}" style="position:relative;width:${max * .3}${unit};height:${max * .36}${unit};transform-origin:50% 100%">
+      <div data-b="1" style="position:absolute;left:0;right:0;top:0;bottom:11%;border-radius:50% 50% 50% 50%/46% 46% 54% 54%;background:radial-gradient(circle at 32% 28%,#FF9A85,#E2533A 45%,#B8341B);box-shadow:inset -8px -12px 22px rgba(0,0,0,.18)"></div>
+      <div data-b="1" style="position:absolute;left:50%;bottom:6%;width:8%;height:6%;margin-left:-4%;background:#B8341B;clip-path:polygon(50% 0,100% 100%,0 100%)"></div>
+      <div data-b="1" style="position:absolute;left:50%;bottom:0;width:2px;height:7%;margin-left:-1px;background:#6B7280"></div>
+      <div id="${potId}" style="position:absolute;left:0;right:0;top:0;bottom:11%;display:flex;align-items:center;justify-content:center;font-weight:900;color:#fff;font-variant-numeric:tabular-nums;line-height:1;white-space:nowrap">0</div>
+    </div></div>`;
+}
+function balloonTick(id, potId, startAt, explodeAt, t, max, unit, text){
+  const el = document.getElementById(id), pot = document.getElementById(potId); if (!el || !pot) return;
+  const boom = t >= explodeAt, e = Math.max(0, Math.min(t, explodeAt) - startAt), f = Math.pow(Math.min(1, e / CHICKEN_MAX), .8), w = max * (.3 + .7 * f);
+  el.style.width = w + unit; el.style.height = (w * 1.2) + unit;
+  el.querySelectorAll('[data-b]').forEach(x => x.style.opacity = boom ? 0 : 1);
+  pot.style.fontSize = (boom ? max * .34 : Math.max(max * .07, w * .24)) + unit;
+  pot.style.color = boom ? '#EF5A5A' : '#fff';
+  const tx = String(text); if (pot.textContent !== tx) pot.textContent = tx;
+  const wob = (boom || t < startAt) ? 0 : (1 + 5 * f) * Math.sin(t / (260 - 150 * f));
+  el.style.transform = 'rotate(' + wob.toFixed(2) + 'deg)';
+}
+function chickenValue(startAt, t){ return Math.max(0, Math.floor((t - startAt) / CHICKEN_STEP)); }
+function rankChicken(alive, data, startAt, explodeAt){
+  const rows = alive.map(pid => { const ts = (data||{})[pid]; const ok = typeof ts==='number' && ts < explodeAt; return {pid, v: ok ? chickenValue(startAt, ts) : 0, locked: typeof ts==='number', boom: !ok}; });
+  rows.sort((x,y) => y.v - x.v);
+  let r = 0; rows.forEach(x => x.rank = x.v > 0 ? ++r : null);
+  return rows;
+}
+
+// ── 에니어그램 팀 짜기 (공개된 9유형 개념을 바탕으로 직접 쓴 재미용 문항)
+const ENNEA_TYPES = {
+  1:{n:'개혁가', d:'원칙과 기준이 분명한 완벽주의자. 틀린 걸 바로잡는 힘'},
+  2:{n:'조력가', d:'사람을 먼저 챙기는 따뜻한 해결사'},
+  3:{n:'성취가', d:'목표를 정하면 결과로 보여주는 에이스'},
+  4:{n:'예술가', d:'자기만의 감성과 색깔이 뚜렷한 개성파'},
+  5:{n:'탐구가', d:'깊이 파고들어 판을 읽는 분석가'},
+  6:{n:'충성가', d:'위험을 미리 대비하는 믿음직한 동료'},
+  7:{n:'열정가', d:'어디서든 분위기를 띄우는 아이디어 뱅크'},
+  8:{n:'도전가', d:'앞장서서 밀어붙이는 추진력의 리더'},
+  9:{n:'중재자', d:'갈등을 녹이고 판을 편하게 만드는 평화주의자'}
+};
+const ENNEA_CENTER = {8:0, 9:0, 1:0, 2:1, 3:1, 4:1, 5:2, 6:2, 7:2};
+const CENTER_NAMES = ['행동파','공감파','전략파'];   // 에니어그램 장형·가슴형·머리형을 쉬운 말로
+const CENTER_DESC = ['일단 몸으로 부딪쳐서 풀어 가는 사람들','사람 마음과 관계를 먼저 살피는 사람들','먼저 생각하고 판을 짜는 사람들'];
+const ENNEA_ITEMS = [
+  {id:'a1', t:1, q:'일이 대충 처리되면 내가 다시 손봐야 마음이 편하다'},
+  {id:'b1', t:1, q:'옳고 그름은 분명하게 가려야 한다고 생각한다'},
+  {id:'a2', t:2, q:'주변 사람이 뭐가 필요한지가 먼저 눈에 들어온다'},
+  {id:'b2', t:2, q:'부탁을 받으면 거절하기가 정말 어렵다'},
+  {id:'a3', t:3, q:'목표를 정하면 숫자나 결과로 증명하고 싶다'},
+  {id:'b3', t:3, q:'남들한테 일 잘하는 사람으로 보이는 게 중요하다'},
+  {id:'a4', t:4, q:'나는 남들과는 다른 나만의 색깔이 있다고 느낀다'},
+  {id:'b4', t:4, q:'내 기분이나 속마음을 몰라주면 서운함이 오래 간다'},
+  {id:'a5', t:5, q:'결정하기 전에 충분히 알아보고 혼자 생각할 시간이 필요하다'},
+  {id:'b5', t:5, q:'사람들 속에 오래 있으면 기운이 빠져서 혼자 쉬고 싶다'},
+  {id:'a6', t:6, q:'일이 틀어질 경우를 미리 대비해 둬야 안심이 된다'},
+  {id:'b6', t:6, q:'믿고 기댈 수 있는 조직과 동료가 나한테 정말 중요하다'},
+  {id:'a7', t:7, q:'재밌는 계획을 세우는 것만으로도 신이 난다'},
+  {id:'b7', t:7, q:'힘든 일은 오래 붙잡기보다 빨리 털고 다음으로 넘어간다'},
+  {id:'a8', t:8, q:'부당한 걸 보면 앞에 나서서 맞서야 직성이 풀린다'},
+  {id:'b8', t:8, q:'누가 나를 좌지우지하려 들면 강하게 반발한다'},
+  {id:'a9', t:9, q:'갈등이 생기면 일단 분위기부터 가라앉히고 싶다'},
+  {id:'b9', t:9, q:'웬만하면 내 고집보다 다른 사람 의견에 맞춰 주는 편이다'}
+];
+const ENNEA_SCALE = ['전혀 아니다','아닌 편','보통','그런 편','완전 나다'];
+// answers {itemId: 1~5} → 유형별 평균(×2), 최고 유형, 중심 점수
+function enneaScore(ans){
+  ans = ans || {};
+  const by = {}, mx = {};
+  ENNEA_ITEMS.forEach(it => { const v = Number(ans[it.id]); if (v >= 1 && v <= 5){ (by[it.t] = by[it.t] || []).push(v); mx[it.t] = Math.max(mx[it.t] || 0, v); } });
+  const n = Object.values(by).reduce((a,x) => a + x.length, 0);
+  const scores = {};
+  for (let t=1;t<=9;t++){ const a = by[t] || []; scores[t] = a.length ? a.reduce((x,y)=>x+y,0) / a.length * 2 : 0; }
+  let type = null;
+  if (n >= 6){
+    type = 1;
+    for (let t=2;t<=9;t++){
+      if (scores[t] > scores[type] || (scores[t] === scores[type] && (mx[t]||0) > (mx[type]||0))) type = t;
+    }
+  }
+  const cs = [0,1,2].map(c => [1,2,3,4,5,6,7,8,9].filter(t => ENNEA_CENTER[t] === c).reduce((a,t) => a + scores[t], 0) / 3);
+  return {scores, type, center: type ? ENNEA_CENTER[type] : null, cs, answered: n};
+}
+function seededShuffle(arr, seedStr){
+  let h = 2166136261; for (const ch of String(seedStr)) { h ^= ch.charCodeAt(0); h = Math.imul(h, 16777619); }
+  const rnd = () => { h += 0x6D2B79F5; let t = h; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+  const a = arr.slice();
+  for (let i=a.length-1;i>0;i--){ const j = Math.floor(rnd()*(i+1)); const x = a[i]; a[i] = a[j]; a[j] = x; }
+  return a;
+}
+// 섞기: 정원(인원 차 최대 1명) 안에서, 그 중심(장·가슴·머리)이 가장 적은 팀 → 같은 유형이 적은 팀 → 인원 적은 팀 순으로 배정
+function enneaMix(people, n, rnd){
+  rnd = rnd || Math.random;
+  const N = people.length, cap = [];
+  for (let t=1;t<=n;t++) cap[t] = Math.floor(N / n) + (t <= N % n ? 1 : 0);
+  const typed = people.filter(p => p.type).map(p => ({...p, k: rnd()})).sort((x,y) => (x.center - y.center) || (x.type - y.type) || (x.k - y.k));
+  const rest = people.filter(p => !p.type).map(p => ({...p, k: rnd()})).sort((x,y) => x.k - y.k);
+  const out = {}, size = {}, cc = {}, tc = {};
+  for (let t=1;t<=n;t++){ size[t] = 0; cc[t] = [0,0,0]; tc[t] = {}; }
+  typed.concat(rest).forEach(p => {
+    let best = null;
+    for (let t=1;t<=n;t++){
+      if (size[t] >= cap[t]) continue;
+      const key = [p.type ? cc[t][p.center] : 0, p.type ? (tc[t][p.type] || 0) : 0, size[t], rnd()];
+      if (!best || key[0] < best.key[0] || (key[0] === best.key[0] && (key[1] < best.key[1] || (key[1] === best.key[1] && (key[2] < best.key[2] || (key[2] === best.key[2] && key[3] < best.key[3])))))) best = {t, key};
+    }
+    out[p.pid] = best.t; size[best.t]++;
+    if (p.type){ cc[best.t][p.center]++; tc[best.t][p.type] = (tc[best.t][p.type] || 0) + 1; }
+  });
+  return {teams: out, scouted: {}};
+}
+
+// 점수까지 보고 섞기: 섞기 결과에서 팀끼리 사람을 맞바꿔 팀별 행동·공감·전략 평균을 비슷하게
+// (팀 인원, 파별 인원 차이는 절대 나빠지지 않게)
+function teamCenterAvg(people, teams, n){
+  const out = {};
+  for (let t=1;t<=n;t++){
+    const mem = people.filter(p => teams[p.pid] === t && p.cs);
+    out[t] = [0,1,2].map(c => mem.length ? mem.reduce((a,p) => a + p.cs[c], 0) / mem.length : 0);
+  }
+  return out;
+}
+function enneaSpread(people, teams, n){
+  return [0,1,2].map(c => { const k = []; for (let t=1;t<=n;t++) k.push(people.filter(p => p.type && p.center === c && teams[p.pid] === t).length); return Math.max(...k) - Math.min(...k); });
+}
+function enneaObjective(people, teams, n){
+  const avg = teamCenterAvg(people, teams, n);
+  let v = 0;
+  for (let c=0;c<3;c++){ const xs = []; for (let t=1;t<=n;t++) xs.push(avg[t][c]); const m = xs.reduce((a,b)=>a+b,0)/n; v += xs.reduce((a,x)=>a+(x-m)*(x-m),0)/n; }
+  return v;
+}
+function enneaBalance(people, teams, n, rnd){
+  rnd = rnd || Math.random;
+  teams = Object.assign({}, teams);
+  const base = enneaSpread(people, teams, n);
+  let best = enneaObjective(people, teams, n);
+  const ids = people.map(p => p.pid);
+  for (let pass=0; pass<40; pass++){
+    let improved = false;
+    const pairs = [];
+    for (let i=0;i<ids.length;i++) for (let j=i+1;j<ids.length;j++) if (teams[ids[i]] !== teams[ids[j]]) pairs.push([ids[i], ids[j], rnd()]);
+    pairs.sort((a,b) => a[2] - b[2]);
+    for (const [a,b] of pairs){
+      if (teams[a] === teams[b]) continue;
+      const ta = teams[a], tb = teams[b];
+      teams[a] = tb; teams[b] = ta;
+      const sp = enneaSpread(people, teams, n), ok = sp.every((x,c) => x <= base[c]);
+      const v = ok ? enneaObjective(people, teams, n) : Infinity;
+      if (v < best - 1e-9){ best = v; improved = true; } else { teams[a] = ta; teams[b] = tb; }
+    }
+    if (!improved) break;
+  }
+  return teams;
+}
+function enneaMixBalanced(people, n, rnd){
+  const m = enneaMix(people, n, rnd);
+  return {teams: enneaBalance(people, m.teams, n, rnd), scouted: {}};
+}
+
+// 모으기(3팀): 행동파=1팀, 공감파=2팀, 전략파=3팀. 넘치면 다른 중심 점수가 가장 가까운 사람을 옮김
+function enneaGroup(people, rnd){
+  rnd = rnd || Math.random;
+  const N = people.length, base = Math.floor(N / 3), extra = N % 3;
+  const natural = [0,1,2].map(c => people.filter(p => p.type && p.center === c).length);
+  const order = [0,1,2].sort((a,b) => natural[b] - natural[a]);
+  const cap = [base, base, base]; order.slice(0, extra).forEach(c => cap[c]++);
+  const team = {}, scouted = {};
+  people.forEach(p => { if (p.type) team[p.pid] = p.center; });
+  const count = c => Object.values(team).filter(x => x === c).length;
+  people.filter(p => !p.type).map(p => ({p, k: rnd()})).sort((a,b) => a.k - b.k).forEach(({p}) => {
+    const under = [0,1,2].filter(c => count(c) < cap[c]);
+    team[p.pid] = under.length ? under[0] : [0,1,2].sort((a,b) => count(a) - count(b))[0];
+  });
+  for (let guard = 0; guard < 100; guard++){
+    const over = [0,1,2].filter(c => count(c) > cap[c]), under = [0,1,2].filter(c => count(c) < cap[c]);
+    if (!over.length || !under.length) break;
+    let best = null;
+    people.forEach(p => {
+      if (!over.includes(team[p.pid])) return;
+      under.forEach(u => {
+        const own = p.cs ? p.cs[team[p.pid]] : 0, tgt = p.cs ? p.cs[u] : 0;
+        const cost = own - tgt + rnd() * 1e-6;
+        if (!best || cost < best.cost) best = {pid: p.pid, to: u, cost};
+      });
+    });
+    if (!best) break;
+    team[best.pid] = best.to; scouted[best.pid] = best.to + 1;
+  }
+  const out = {}; Object.keys(team).forEach(pid => out[pid] = team[pid] + 1);
+  return {teams: out, scouted};
+}
+
+// ── 화면 꺼짐 방지: 탭할 때마다, 다른 앱 갔다 돌아올 때마다 다시 요청
+let __wake = null, __wakeWanted = false, __wakeBusy = false;
+async function keepAwake(){
+  __wakeWanted = true;
+  if (__wake || __wakeBusy || !('wakeLock' in navigator) || document.visibilityState !== 'visible') return;
+  __wakeBusy = true;
+  try { __wake = await navigator.wakeLock.request('screen'); __wake.addEventListener('release', () => { __wake = null; }); }
+  catch(e){ __wake = null; }
+  __wakeBusy = false;
+}
+if (typeof document !== 'undefined'){
+  document.addEventListener('pointerdown', keepAwake, {capture:true, passive:true});
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && __wakeWanted) keepAwake(); });
+}
+
+// ── 무궁화 신호: 시작할 때 신호 시간표를 만들어 두고 각 폰이 시계로 계산 (사회자 기기가 꺼져도 계속 바뀜)
+function makeMugSched(from, firstLight, until, rnd){
+  rnd = rnd || Math.random;
+  let t = from, l = firstLight === 'red' ? 'red' : 'green';
+  const a = [{t: Math.round(t), l}];
+  while (t < until){ t += l === 'green' ? 1800 + rnd() * 2700 : 1500 + rnd() * 1500; l = l === 'green' ? 'red' : 'green'; a.push({t: Math.round(t), l}); }
+  return a;
+}
+function mugLight(st, t){
+  if (st.manual) return {light: st.light === 'red' ? 'red' : 'green', at: Number(st.lightAt) || st.startAt || 0};
+  let cur = {light: 'green', at: st.startAt || 0};
+  for (const x of asList(st.sched)){ if (!x) continue; if (x.t <= t) cur = {light: x.l === 'red' ? 'red' : 'green', at: x.t}; else break; }
+  return cur;
+}
+// ===== 공통 끝 =====
+
+// ── 투표: 한 사람이 하나 고름. 5번 기타는 직접 적음. 사회자가 마감하면 결과가 다 같이 보임
+const VOTE_OPTS = ['크리스마스 선물', '황채아 선물', '닭발 선물', '손톱깎이'];
+const VOTE_ETC = VOTE_OPTS.length + 1;
+function voteTally(data, players){
+  const rows = VOTE_OPTS.map((label, i) => ({c: i + 1, label, n: 0})).concat([{c: VOTE_ETC, label: '기타', n: 0}]), etc = [];
+  Object.keys(data || {}).forEach(pid => {
+    if (players && !players[pid]) return;
+    const v = data[pid] || {}, row = rows[Number(v.c) - 1]; if (!row) return;
+    row.n++; if (row.c === VOTE_ETC && v.t) etc.push(String(v.t).slice(0, 20));
+  });
+  return {rows, etc, total: rows.reduce((s, r) => s + r.n, 0)};
+}
+function voteList(v){ return Array.isArray(v) ? v.filter(x => x != null) : (v && typeof v === 'object' ? Object.keys(v).map(k => v[k]) : []); }
+// 결과 막대: u = 글자 크기 단위('px' 폰 · 'vh' 큰 화면), k = 배율
+function voteResultHtml(res, k, u){
+  const rows = voteList(res.rows), etc = voteList(res.etc), max = Math.max(1, ...rows.map(r => Number(r.n) || 0)), top = Math.max(...rows.map(r => Number(r.n) || 0), 0);
+  const f = x => (x * k) + u;
+  return rows.map(r => { const n = Number(r.n) || 0, win = top > 0 && n === top;
+    return `<div style="padding:${f(.5)} 0"><div style="display:flex;align-items:baseline;gap:${f(.6)};font-weight:${win ? 900 : 700};font-size:${f(1)}"><span style="flex:1;min-width:0">${r.c}. ${escHtml(r.label)}${win ? ' 👑' : ''}</span><span style="flex:none;font-weight:900;color:${win ? 'var(--accent)' : 'inherit'}">${n}표</span></div>
+      <div style="height:${f(.7)};border-radius:99px;background:var(--line);margin-top:${f(.3)};overflow:hidden"><div style="height:100%;width:${Math.round(n / max * 100)}%;border-radius:99px;background:${win ? 'var(--accent)' : 'var(--gold)'}"></div></div></div>`; }).join('') +
+    (etc.length ? `<div style="margin-top:${f(.6)};font-size:${f(.9)}"><b>기타 의견</b> · ${etc.map(escHtml).join(' · ')}</div>` : '') +
+    `<div style="margin-top:${f(.6)};font-size:${f(.8)};opacity:.7">모두 ${Number(res.total) || 0}명 투표</div>`;
+}
+function escHtml(s){ return String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+
+
+// ───────── 방 뽑기 (옛날 파친코) · 참가자 화면 · 사회자 콘솔 · 큰 화면이 같이 씀
+const ROOM_PEOPLE = ['위원장','수석','사무長','기획長','대협長','총무','조직','기획','정책','복지','산안','교문','홍部','손課','김次','이課'];
+const ROOM_HOST = '총무';                 // 사회자: 방 뽑기에는 들어가고 게임에서는 빠짐
+const ROOM_NAMES = ['골드1','골드2','골드3','로얄','골드4','골드5','골드6','골드7'];
+const ROOM_ROYAL = 3;
+const PK = (() => {
+  const WOMEN = new Set(['사무長','복지','이課','홍部']);
+  const PAIR = ['총무','손課'];
+  const NS = 8, W = 360, H = 600, SW = W / NS, BR = 13.5, PR = 3.6;
+  const PIN_TOP = 96, PIN_GAP = 38, PIN_ROWS = 8, DIV_TOP = 418, FLOOR = 584, DIV_HALF = 2.2;
+  const G = 1500, DT = 1 / 120, REST_PIN = 0.52, REST_WALL = 0.45, HOLD = 520, LOCK = 700;
+  const PINS = [];
+  for (let r = 0; r < PIN_ROWS; r++){
+    const y = PIN_TOP + r * PIN_GAP;
+    if (r % 2 === 1) for (let i = 0; i < NS; i++) PINS.push({x: SW * (i + 0.5), y});
+    else for (let i = 1; i < NS; i++) PINS.push({x: SW * i, y});
+  }
+  const DIVTIPS = []; for (let i = 1; i < NS; i++) DIVTIPS.push({x: SW * i, y: DIV_TOP});
+
+  // 방 구성: 씨앗 하나로 어느 폰에서나 같은 결과
+  function plan(seed){
+    const idx = seededShuffle([0,1,2,3,4,5,6,7], 'k' + seed);
+    const kind = Array(NS).fill('m'); kind[idx[0]] = 'w'; kind[idx[1]] = 'w';
+    const men = seededShuffle(idx.slice(2).filter(i => i !== ROOM_ROYAL), 'p' + seed);
+    return {kind, pair: men[0]};
+  }
+  function rooms(room){
+    const out = []; const rs = (room && room.rooms) || {};
+    for (let i = 0; i < NS; i++) out.push(asList(rs['r' + i]));
+    return out;
+  }
+  function waiting(room){ const done = new Set([].concat(...rooms(room))); return ROOM_PEOPLE.filter(n => !done.has(n)); }
+  function roomOf(room, name){ return rooms(room).findIndex(r => r.includes(name)); }
+  function lastLand(room){ let m = 0; const f = (room && room.fl) || {}; for (const k in f){ const c = f[k]; if (c && c.at + c.dur > m) m = c.at + c.dur; } return m; }
+  function flying(room, tnow){ return tnow < lastLand(room) + LOCK; }
+  // 16개가 다 떨어지고 linger(ms)만큼 지났는지
+  function done(room, tnow, linger){ if (!room || !room.seed || waiting(room).length) return false; return tnow > lastLand(room) + LOCK + (linger || 0); }
+  function target(room, name, rnd){
+    const p = plan(room.seed), rs = rooms(room);
+    if (PAIR.includes(name)) return p.pair;
+    const k = WOMEN.has(name) ? 'w' : 'm', ok = [];
+    for (let i = 0; i < NS; i++) if (p.kind[i] === k && i !== p.pair && rs[i].length < 2) ok.push(i);
+    return ok.length ? ok[Math.floor(rnd() * ok.length)] : -1;
+  }
+
+  // 물리: 고정 시간 간격 + 사칙연산·제곱근만 → 어느 기기에서나 같은 궤적
+  function step(b, hits){
+    b.vy += G * DT; b.x += b.vx * DT; b.y += b.vy * DT;
+    if (b.x < BR){ b.x = BR; b.vx = -b.vx * REST_WALL; } else if (b.x > W - BR){ b.x = W - BR; b.vx = -b.vx * REST_WALL; }
+    if (b.slot < 0){
+      const low = b.y > DIV_TOP - 40, list = low ? DIVTIPS : PINS, rr = low ? DIV_HALF : PR;
+      for (let i = 0; i < list.length; i++){
+        const p = list[i], dx = b.x - p.x, dy = b.y - p.y, min = BR + rr, d2 = dx * dx + dy * dy;
+        if (d2 < min * min && d2 > 0){
+          const d = Math.sqrt(d2), nx = dx / d, ny = dy / d;
+          b.x = p.x + nx * min; b.y = p.y + ny * min;
+          const vn = b.vx * nx + b.vy * ny;
+          if (vn < 0){ b.vx -= (1 + REST_PIN) * vn * nx; b.vy -= (1 + REST_PIN) * vn * ny; b.vx *= 0.985; if (hits && vn < -60) hits.push({x: p.x, y: p.y, v: -vn}); }
+        }
+      }
+      if (b.y > DIV_TOP + 2) b.slot = Math.max(0, Math.min(NS - 1, Math.floor(b.x / SW)));
+    } else {
+      const x0 = b.slot * SW + DIV_HALF + BR, x1 = (b.slot + 1) * SW - DIV_HALF - BR;
+      if (b.x < x0){ b.x = x0; b.vx = -b.vx * 0.4; } else if (b.x > x1){ b.x = x1; b.vx = -b.vx * 0.4; }
+      const fl = FLOOR - BR - b.stack * (2 * BR + 1);
+      if (b.y > fl){
+        b.y = fl;
+        if (b.vy > 90){ if (hits) hits.push({x: b.x, y: b.y + BR, v: b.vy, floor: 1}); b.vy = -b.vy * 0.3; b.vx *= 0.6; }
+        else { b.vy = 0; b.vx = 0; b.done = true; }
+      }
+    }
+  }
+  function newBall(x, vx, vy, stack){ return {x, y: 44, vx, vy, slot: -1, stack: stack || 0, done: false}; }
+  function simulate(x, vx, vy, stack){
+    const b = newBall(x, vx, vy, stack);
+    let i = 0; for (; i < 2400 && !b.done; i++) step(b, null);
+    return {slot: b.done ? b.slot : -1, steps: i};
+  }
+  function findLaunch(tgt, power, stack, rnd){
+    const vy = 60 + power * 220, cx = SW * (tgt + 0.5);
+    for (let i = 0; i < 900; i++){
+      const wide = i < 250;
+      const x = wide ? 26 + rnd() * (W - 52) : Math.max(26, Math.min(W - 26, cx + (rnd() - 0.5) * (i < 600 ? 190 : 90)));
+      const vx = (rnd() - 0.5) * (wide ? 150 : 90);
+      const r = simulate(x, vx, vy, stack);
+      if (r.slot === tgt) return {x, vx, vy, steps: r.steps};
+    }
+    return null;
+  }
+  // 한 번 쏘기: 지금 방 상태 → 새 방 상태 (트랜잭션 안에서 부름). 못 쏘면 {err}
+  function shoot(room, name, power, tnow, rnd){
+    rnd = rnd || Math.random;
+    if (!room || !room.seed) room = {seed: 's' + Math.floor(rnd() * 1e9).toString(36) + Math.floor(tnow).toString(36), seq: 0};
+    if (!ROOM_PEOPLE.includes(name)) return {err: 'who'};
+    if (roomOf(room, name) >= 0) return {err: 'dup'};
+    const t = target(room, name, rnd); if (t < 0) return {err: 'full'};
+    const rs = rooms(room), stack = rs[t].length;
+    const L = findLaunch(t, Math.max(.15, Math.min(1, power || .6)), stack, rnd);
+    const cur = L ? {n: name, x: L.x, vx: L.vx, vy: L.vy, s: t, st: stack, at: tnow, dur: Math.round(HOLD + L.steps * DT * 1000)}
+                  : {n: name, x: SW * (t + .5), vx: 0, vy: 150, s: t, st: stack, at: tnow, dur: 3500, steer: 1};
+    const nr = Object.assign({}, room, {seq: (Number(room.seq) || 0) + 1, fl: Object.assign({}, room.fl || {}), rooms: Object.assign({}, room.rooms || {})});
+    nr.fl[name] = cur;
+    nr.rooms['r' + t] = rs[t].concat([name]);
+    return {room: nr, slot: t};
+  }
+
+  // ── 소리 · 진동
+  let AC = null, soundOn = true, lastTick = 0;
+  function ensureAudio(){ if (AC || !soundOn) return; try { AC = new (window.AudioContext || window.webkitAudioContext)(); } catch(e){ AC = null; } }
+  function tone(f, dur, vol, type){
+    if (!AC || !soundOn) return;
+    try { const o = AC.createOscillator(), g = AC.createGain(), t = AC.currentTime;
+      o.type = type || 'triangle'; o.frequency.setValueAtTime(f, t); g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(.0005, t + dur);
+      o.connect(g); g.connect(AC.destination); o.start(t); o.stop(t + dur + .02); } catch(e){}
+  }
+  function tickSnd(h){ const n = performance.now(); if (n - lastTick < 28) return; lastTick = n; if (h.floor) tone(190, .09, .12, 'sine'); else tone(1900 + Math.random() * 900, .045, Math.min(.11, h.v / 4200), 'triangle'); }
+  function thunk(){ tone(120, .12, .16, 'sine'); }
+  function chime(full){ if (full){ tone(880, .5, .12, 'sine'); setTimeout(() => tone(1175, .5, .12, 'sine'), 120); setTimeout(() => tone(1568, .8, .12, 'sine'), 240); } else tone(660, .35, .1, 'sine'); }
+  function buzz(p){ try { if (navigator.vibrate) navigator.vibrate(p); } catch(e){} }
+
+  // ── 그리기
+  function sphere(c, x, y, r, woman){
+    const g = c.createRadialGradient(x - r * .36, y - r * .42, r * .05, x, y, r);
+    if (woman){ g.addColorStop(0, '#fff'); g.addColorStop(.14, '#ffe1cf'); g.addColorStop(.5, '#e39a78'); g.addColorStop(.84, '#a2553a'); g.addColorStop(1, '#6e3220'); }
+    else { g.addColorStop(0, '#fff'); g.addColorStop(.14, '#e9edf2'); g.addColorStop(.5, '#aab2bd'); g.addColorStop(.84, '#5d6672'); g.addColorStop(1, '#3b424c'); }
+    c.fillStyle = g; c.beginPath(); c.arc(x, y, r, 0, 6.2832); c.fill();
+  }
+  function drawBall(c, x, y, name, shadow, mine){
+    if (shadow){ c.fillStyle = 'rgba(0,0,0,.38)'; c.beginPath(); c.ellipse(x + 3, y + 5, BR, BR * .92, 0, 0, 6.2832); c.fill(); }
+    sphere(c, x, y, BR, WOMEN.has(name));
+    if (mine){ c.strokeStyle = '#B8341B'; c.lineWidth = 2; c.beginPath(); c.arc(x, y, BR - 1, 0, 6.2832); c.stroke(); }
+    c.fillStyle = WOMEN.has(name) ? '#3a130c' : '#15171b'; c.font = '900 ' + (name.length > 2 ? 8.6 : 9.6) + 'px sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle';
+    c.fillText(name, x, y + .6);
+  }
+  function rrect(c, x, y, w, h, r){ c.beginPath(); if (c.roundRect) c.roundRect(x, y, w, h, r); else c.rect(x, y, w, h); }
+  function drawStatic(c, dpr, kind){
+    c.setTransform(dpr, 0, 0, dpr, 0, 0);
+    const g = c.createLinearGradient(0, 0, W, H); g.addColorStop(0, '#7a4f2c'); g.addColorStop(.5, '#6a4224'); g.addColorStop(1, '#55331b');
+    c.fillStyle = g; c.fillRect(0, 0, W, H);
+    let seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+    for (let i = 0; i < 150; i++){
+      const y = rnd() * H, a = .05 + rnd() * .1;
+      c.strokeStyle = rnd() < .5 ? 'rgba(40,22,10,' + a + ')' : 'rgba(255,205,140,' + a * .6 + ')'; c.lineWidth = .5 + rnd() * 1.4;
+      c.beginPath(); c.moveTo(0, y);
+      const amp = 2 + rnd() * 6, ph = rnd() * 6;
+      for (let x = 0; x <= W; x += 20) c.lineTo(x, y + Math.sin(x / 60 + ph) * amp);
+      c.stroke();
+    }
+    const vg = c.createRadialGradient(W / 2, H * .42, 80, W / 2, H * .5, 420); vg.addColorStop(0, 'rgba(255,220,160,.10)'); vg.addColorStop(1, 'rgba(0,0,0,.42)');
+    c.fillStyle = vg; c.fillRect(0, 0, W, H);
+    c.fillStyle = 'rgba(20,10,4,.55)'; c.fillRect(14, 22, W - 28, 12);
+    c.strokeStyle = '#8a6a2a'; c.lineWidth = 1; c.strokeRect(14.5, 22.5, W - 29, 11);
+    for (let i = 0; i < NS; i++){
+      const x = i * SW, royal = i === ROOM_ROYAL;
+      const sg = c.createLinearGradient(0, DIV_TOP, 0, FLOOR); sg.addColorStop(0, 'rgba(18,9,4,.25)'); sg.addColorStop(1, 'rgba(18,9,4,.72)');
+      c.fillStyle = sg; c.fillRect(x + DIV_HALF, DIV_TOP + 4, SW - DIV_HALF * 2, FLOOR - DIV_TOP - 4);
+      const px = x + SW / 2, py = FLOOR + 8;
+      if (royal){ const rg = c.createLinearGradient(0, DIV_TOP, 0, FLOOR); rg.addColorStop(0, 'rgba(110,40,120,.28)'); rg.addColorStop(1, 'rgba(70,20,80,.5)'); c.fillStyle = rg; c.fillRect(x + DIV_HALF, DIV_TOP + 4, SW - DIV_HALF * 2, FLOOR - DIV_TOP - 4); }
+      const bgp = c.createLinearGradient(0, py - 7, 0, py + 7);
+      if (royal){ bgp.addColorStop(0, '#8b3fa0'); bgp.addColorStop(1, '#4a1758'); } else { bgp.addColorStop(0, '#f1cf7c'); bgp.addColorStop(1, '#9a7428'); }
+      c.fillStyle = bgp; rrect(c, x + 3, py - 7, SW - 6, 14, 3); c.fill();
+      if (royal){ c.strokeStyle = '#f6dc94'; c.lineWidth = 1; c.stroke(); }
+      c.fillStyle = royal ? '#ffe9a8' : '#2e1c06'; c.font = '900 9px sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(ROOM_NAMES[i], px, py + .5);
+
+    }
+    for (let i = 0; i <= NS; i++){
+      const x = Math.max(DIV_HALF, Math.min(W - DIV_HALF, i * SW));
+      const dg = c.createLinearGradient(x - DIV_HALF, 0, x + DIV_HALF, 0); dg.addColorStop(0, '#7a5a1f'); dg.addColorStop(.45, '#f6dc94'); dg.addColorStop(1, '#8a6a2a');
+      c.fillStyle = dg; rrect(c, x - DIV_HALF, DIV_TOP, DIV_HALF * 2, FLOOR - DIV_TOP, 2); c.fill();
+    }
+    c.fillStyle = '#3a2412'; c.fillRect(0, FLOOR, W, 1.5);
+    for (const p of PINS){
+      c.fillStyle = 'rgba(0,0,0,.42)'; c.beginPath(); c.ellipse(p.x + 2.2, p.y + 3.2, PR + .6, PR, 0, 0, 6.2832); c.fill();
+      const pg = c.createRadialGradient(p.x - 1.2, p.y - 1.4, .3, p.x, p.y, PR + .4); pg.addColorStop(0, '#fff8dc'); pg.addColorStop(.35, '#f0cd78'); pg.addColorStop(1, '#775616');
+      c.fillStyle = pg; c.beginPath(); c.arc(p.x, p.y, PR, 0, 6.2832); c.fill();
+    }
+  }
+
+  // 판 하나 붙이기. set(room, 지금시각)으로 최신 상태를 넘기면 새 구슬은 알아서 떨어뜨림
+  function mount(cv, opts){
+    opts = opts || {};
+    const ctx = cv.getContext('2d'), bg = document.createElement('canvas');
+    const dpr = Math.min(3, window.devicePixelRatio || 1);
+    cv.width = W * dpr; cv.height = H * dpr; cv.style.aspectRatio = W + ' / ' + H; bg.width = cv.width; bg.height = cv.height;
+    // 여러 구슬이 동시에 떨어질 수 있음. 구슬끼리는 부딪치지 않고 각자 정해진 길로 떨어짐
+    const V = {room: null, seed: null, flies: [], started: new Set(), order: Array.from({length: NS}, () => []), lamps: Array(NS).fill(0), chute: W / 2, chuteTo: W / 2, sparks: [], t: 0, first: true, alive: true};
+    let last = 0, seen = false;
+    function settle(f){
+      V.flies.splice(V.flies.indexOf(f), 1); V.lamps[f.s] = 1;
+      if (!V.order[f.s].includes(f.n)) V.order[f.s].push(f.n);
+      const pair = V.order[f.s];
+      if (pair.length === 2){ chime(true); buzz([60, 40, 120]); } else { chime(false); buzz(40); }
+      if (opts.onSettle) opts.onSettle(f.n, f.s, pair);
+    }
+    function start(c, name){
+      V.chuteTo = c.x;
+      V.flies.push({n: name, s: c.s, hold: HOLD, acc: 0, x0: c.x, b: newBall(c.x, c.vx, c.vy, c.st), steer: !!c.steer, tx: SW * (c.s + .5)});
+    }
+    function set(room, tnow){
+      room = room || {};
+      if (room.seed !== V.seed){ V.seed = room.seed; V.flies = []; V.started = new Set(); V.order = Array.from({length: NS}, () => []); V.first = true; V.lamps.fill(0); }
+      V.room = room;
+      const rs = rooms(room), fl = room.fl || {};
+      for (let i = 0; i < NS; i++) for (const n of rs[i]){
+        if (V.started.has(n)) continue;
+        V.started.add(n);
+        const c = fl[n];
+        if (c && !(V.first && tnow >= c.at + c.dur)) start(c, n);
+        else V.order[i].push(n);
+      }
+      V.first = false;
+    }
+    function frame(){
+      ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.drawImage(bg, 0, 0); ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      const me = opts.me ? opts.me() : null, shown = V.order;
+      for (let i = 0; i < NS; i++){
+        const x = i * SW + SW / 2, y = DIV_TOP - 9, n = shown[i].length, on = n === 2, lit = V.lamps[i];
+        if (on || lit > 0){
+          const a = on ? .55 + .12 * Math.sin(V.t * 5 + i) : lit * .5;
+          const lg = ctx.createRadialGradient(x, y, 1, x, y + 60, 110); lg.addColorStop(0, 'rgba(255,214,120,' + a + ')'); lg.addColorStop(1, 'rgba(255,190,80,0)');
+          ctx.fillStyle = lg; ctx.fillRect(i * SW, DIV_TOP - 40, SW, FLOOR - DIV_TOP + 40);
+        }
+        ctx.fillStyle = on ? '#ffe9a8' : (n === 1 ? '#b98f3a' : '#4a3216'); ctx.beginPath(); ctx.arc(x, y, 4.2, 0, 6.2832); ctx.fill();
+        ctx.strokeStyle = '#2a1808'; ctx.lineWidth = 1; ctx.stroke();
+        if (V.lamps[i] > 0) V.lamps[i] = Math.max(0, V.lamps[i] - .02);
+      }
+      for (let i = 0; i < NS; i++) shown[i].forEach((nm, j) => drawBall(ctx, i * SW + SW / 2 + (j ? 1.5 : -1.5), FLOOR - BR - j * (2 * BR + 1), nm, false, nm === me));
+      V.chute += (V.chuteTo - V.chute) * .25;
+      const cx = V.chute;
+      const cg = ctx.createLinearGradient(cx - 20, 0, cx + 20, 0); cg.addColorStop(0, '#7a5a1f'); cg.addColorStop(.5, '#f6dc94'); cg.addColorStop(1, '#7a5a1f');
+      ctx.fillStyle = cg; ctx.beginPath(); ctx.moveTo(cx - 20, 14); ctx.lineTo(cx + 20, 14); ctx.lineTo(cx + 15, 44); ctx.lineTo(cx - 15, 44); ctx.closePath(); ctx.fill();
+      ctx.fillStyle = '#1a0d05'; rrect(ctx, cx - 12, 30, 24, 14, 4); ctx.fill();
+      for (let i = V.sparks.length - 1; i >= 0; i--){
+        const s = V.sparks[i]; s.a -= .07; if (s.a <= 0){ V.sparks.splice(i, 1); continue; }
+        ctx.strokeStyle = 'rgba(255,236,170,' + s.a + ')'; ctx.lineWidth = 1.6; ctx.beginPath(); ctx.arc(s.x, s.y, PR + 3 + (1 - s.a) * 9, 0, 6.2832); ctx.stroke();
+      }
+      const fs = V.flies.slice().sort((p, q) => (p.n === me) - (q.n === me));   // 내 구슬을 맨 위에
+      for (const f of fs){ if (f.hold > 0) drawBall(ctx, f.x0, 30, f.n, false, f.n === me); else drawBall(ctx, f.b.x, f.b.y, f.n, true, f.n === me); }
+      const gl = ctx.createLinearGradient(0, 0, W, H * .7); gl.addColorStop(0, 'rgba(255,255,255,.10)'); gl.addColorStop(.28, 'rgba(255,255,255,.02)'); gl.addColorStop(.3, 'rgba(255,255,255,0)');
+      ctx.fillStyle = gl; ctx.fillRect(0, 0, W, H);
+    }
+    function advance(dt){
+      V.t += dt;
+      for (const f of V.flies.slice()){
+        if (f.hold > 0){ f.hold -= dt * 1000; continue; }
+        const b = f.b; f.acc += dt; let n = 0;
+        while (f.acc >= DT && !b.done && n++ < 4000){
+          f.acc -= DT; const hits = [], was = b.slot;
+          if (f.steer && b.slot < 0) b.vx += (f.tx - b.x) * 6 * DT;
+          step(b, hits);
+          // 칸에 들어서는 순간, 먼저 와 있는 구슬 수만큼 위에 쌓임
+          if (was < 0 && b.slot >= 0){ b.slot = f.s; b.stack = V.order[f.s].length + V.flies.filter(o => o !== f && o.s === f.s && o.b.slot >= 0).length; }
+          for (const h of hits){ if (!h.floor) V.sparks.push({x: h.x, y: h.y, a: Math.min(1, h.v / 380)}); tickSnd(h); }
+        }
+        if (b.done) settle(f);
+      }
+    }
+    function loop(ts){
+      if (!V.alive) return;
+      if (!cv.isConnected){ if (seen){ V.alive = false; return; } } else seen = true;
+      const dt = Math.min(.05, (ts - last) / 1000 || 0); last = ts;
+      advance(dt); frame(); requestAnimationFrame(loop);
+    }
+    drawStatic(bg.getContext('2d'), dpr, Array(NS).fill('m'));
+    requestAnimationFrame(loop);
+    return {set, busy: () => V.flies.length > 0, flyNames: () => V.flies.map(f => f.n), stop: () => { V.alive = false; }, };
+  }
+
+  // 손잡이: 아래로 당겼다 놓으면 fire(세기 0~1)
+  const PLUNGER_HTML = '<div class="pk-plunger off" id="pkPlunger" role="button" tabindex="0" aria-label="손잡이를 당겼다 놓아 구슬 발사"><div class="pk-slot"></div><div class="pk-spring" id="pkSpring"></div><div class="pk-knob" id="pkKnob">당겨서<br>발사</div></div>';
+  function bindPlunger(el, canFire, fire){
+    const knob = el.querySelector('.pk-knob'), spring = el.querySelector('.pk-spring'); let drag = null, pull = 0; const MAX = 50;
+    const setPull = p => { pull = Math.max(0, Math.min(MAX, p)); knob.style.top = (22 + pull) + 'px'; spring.style.height = (20 + pull) + 'px'; };
+    el.addEventListener('pointerdown', e => { ensureAudio(); if (!canFire()) return; drag = {y: e.clientY}; try { el.setPointerCapture(e.pointerId); } catch(_){} e.preventDefault(); });
+    el.addEventListener('pointermove', e => { if (drag) setPull(e.clientY - drag.y); });
+    const release = () => { if (!drag) return; drag = null; const power = pull / MAX; let p = pull;
+      const back = () => { p *= .55; setPull(p < 1 ? 0 : p); if (p >= 1) requestAnimationFrame(back); }; back(); thunk(); fire(Math.max(.15, power)); };
+    el.addEventListener('pointerup', release); el.addEventListener('pointercancel', release);
+    el.addEventListener('keydown', e => { if ((e.key === 'Enter' || e.key === ' ') && canFire()){ e.preventDefault(); ensureAudio(); thunk(); fire(.6); } });
+  }
+  function resultRows(room, me){
+    const names = (room && room.nums) || {};
+    return rooms(room).map((r, i) => `<div class="pk-r${i === ROOM_ROYAL ? ' royal' : ''}${me && r.includes(me) ? ' mine' : ''}"><span>${ROOM_NAMES[i]}</span><b>${r.map(esc).join(' · ') || '—'}</b>${names['r' + i] ? '<i>' + esc(names['r' + i]) + '</i>' : ''}</div>`).join('');
+  }
+  const CSS = `
+.pk-cab{border-radius:18px;padding:7px;background:#0C1320;box-shadow:0 8px 20px rgba(0,0,0,.35)}
+.pk-cab canvas{display:block;width:100%;border-radius:12px;touch-action:none}
+.pk-ctl{display:flex;gap:10px;align-items:stretch}
+.pk-go{width:100%;min-height:64px;border-radius:12px;border:none;background:#B8341B;color:#fff;font-size:19px;font-weight:900;font-family:inherit;box-shadow:0 4px 10px rgba(184,52,27,.3)}
+.pk-go:active{transform:translateY(1px)}
+.pk-go:disabled{background:#C9CCD3;box-shadow:none}
+.pk-msg{border:1px solid #E5E1D8;flex:1;border-radius:12px;background:#fff;color:#1A2332;padding:10px 14px;font-size:15px;line-height:1.45;font-weight:700;display:flex;align-items:center}
+.pk-plunger{border:1px solid #E5E1D8;width:86px;flex:none;border-radius:12px;background:#fff;position:relative;height:132px;touch-action:none;cursor:grab}
+.pk-slot{position:absolute;left:50%;top:10px;bottom:10px;width:10px;margin-left:-5px;border-radius:6px;background:#E5E1D8}
+.pk-spring{position:absolute;left:50%;top:10px;width:18px;margin-left:-9px;height:20px;background:repeating-linear-gradient(#cfd5dc 0 2px,#7b8494 2px 5px);border-radius:3px}
+.pk-knob{position:absolute;left:50%;top:22px;width:56px;height:56px;margin-left:-28px;border-radius:50%;background:#B8341B;box-shadow:0 4px 8px rgba(184,52,27,.4),inset 0 -3px 4px rgba(0,0,0,.25),inset 0 2px 3px rgba(255,255,255,.3);display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:700;color:#fff;text-align:center;line-height:1.2}
+.pk-plunger.off{opacity:.4;cursor:default}
+.pk-tray{border:1px solid #E5E1D8;border-radius:12px;background:#fff;padding:10px 10px 8px}
+.pk-tray-h{display:flex;justify-content:space-between;font-size:12px;color:#6B7280;font-weight:500;margin:0 2px 8px}
+.pk-balls{display:flex;flex-wrap:wrap;gap:6px;min-height:40px}
+.pk-ball{width:40px;height:40px;border-radius:50%;border:none;padding:0;font-size:11px;font-weight:900;color:#1c1c20;font-family:inherit;background:radial-gradient(circle at 32% 28%,#fff 0%,#e9edf2 14%,#aab2bd 48%,#5d6672 82%,#3b424c 100%);box-shadow:0 2px 4px rgba(26,35,50,.35),inset 0 -2px 3px rgba(0,0,0,.3)}
+.pk-ball.w{color:#3a130c;background:radial-gradient(circle at 32% 28%,#fff 0%,#ffe1cf 14%,#e39a78 48%,#a2553a 82%,#6e3220 100%)}
+.pk-ball.sel{outline:3px solid #B8341B;outline-offset:2px}
+.pk-final{border:1px solid #E5E1D8;border-radius:12px;background:#fff;color:#1A2332;padding:6px 14px 8px}
+.pk-final h2{margin:10px 0 6px;font-size:16px;font-weight:700}
+.pk-r{display:flex;gap:10px;padding:10px 0;border-bottom:1px solid #EEEBE4;font-size:15px;align-items:center}
+.pk-r:last-child{border-bottom:none}
+.pk-r span{font-size:11px;font-weight:700;background:#EFF6FF;color:#1A6BB8;padding:2px 8px;border-radius:8px;min-width:46px;text-align:center}
+.pk-r.royal span{background:#F0EAFB;color:#6D4AB8}
+.pk-r b{flex:1;font-weight:700}
+.pk-r i{font-style:normal;font-size:12px;color:#6B7280}
+.pk-r.mine{box-shadow:inset 4px 0 0 #B8341B;padding-left:10px}
+`;
+  if (typeof document !== 'undefined'){ const st = document.createElement('style'); st.textContent = CSS; document.head.appendChild(st); }
+  function ballsHtml(names, sel, pick){
+    return names.map(n => `<button type="button" class="pk-ball${WOMEN.has(n) ? ' w' : ''}${n === sel ? ' sel' : ''}" ${pick ? 'data-pkball="' + esc(n) + '"' : 'disabled'} aria-label="${esc(n)} 구슬">${esc(n)}</button>`).join('');
+  }
+  return {plan, rooms, waiting, done, roomOf, flying, target, simulate, findLaunch, shoot, mount, bindPlunger, PLUNGER_HTML, resultRows, ballsHtml, ensureAudio, thunk,
+    isWoman: n => WOMEN.has(n), toggleSound: () => { soundOn = !soundOn; if (soundOn) ensureAudio(); return soundOn; }, NS};
+})();
+
+
+// ───────── 팀이 머리 맞대는 문제 3종: 텔레파시 · 숫자 감 잡기 · 단서 추리
+const TQ_GAMES = ['telep', 'order', 'numq', 'clue'];
+const TQ_SECS = {telep: 20, numq: 40, order: 60};
+const CLUE_STEP = 8000, CLUE_TAIL = 12000;
+const TELEP_PRESETS = ['회식 메뉴 하면?', '여름 휴가지 하면?', '라면에 넣는 것 하나만?', '겨울 간식 하면?', '빨간색 하면 떠오르는 것?', '우리나라 대표 산은?',
+  '노동조합 하면 떠오르는 단어?', '전기 하면 떠오르는 단어?', '치킨은 무슨 맛?', '워크숍 하면 떠오르는 것?', '한국 대표 음식 하나만?', '월요일 아침 하면 떠오르는 것?'];
+// 순서 맞히기와 답이 겹치는 네 문제(창립 연도·창립 인원·첫 직선 지지율·지회 수)는 뺐고, 순서 문제의 연도가 드러나지 않게 문구에서 연도를 뺌
+const NUMQ_PRESETS = [
+  {q: '김주영 위원장이 조직을 이끈 햇수는?', ans: 12, unit: '년'},
+  {q: '올해 3월 위원장 선거 지지율은?', ans: 78.02, unit: '%'},
+  {q: '전기 3사 통합으로 재결성한 첫해 조합원 수는?', ans: 7997, unit: '명'},
+  {q: '재결성 때 조합비는 1인당 몇 환?', ans: 500, unit: '환'},
+  {q: '발전 분할로 갈라진 동료는 약 몇 명?', ans: 14000, unit: '명'},
+  {q: '재정자립기금 적립부터 웨이브제주 개관까지 몇 년?', ans: 48, unit: '년'},
+  {q: '해방 직후 경전종업원조합이 받아낸 생활보장급은 몇 만 원?', ans: 450, unit: '만 원'},
+  {q: '청평 호명호반 순직사원 위령탑의 높이는?', ans: 21, unit: 'm'},
+  {q: '덕유산 향적봉의 높이는?', ans: 1614, unit: 'm'},
+  {q: '피아노 건반은 모두 몇 개?', ans: 88, unit: '개'},
+  {q: '1년은 몇 시간? (365일 기준)', ans: 8760, unit: '시간'},
+  {q: '바둑판에 돌을 놓을 수 있는 자리는 몇 곳?', ans: 361, unit: '곳'}];
+const CLUE_PRESETS = [
+  {ans: '계량기', alt: ['전력량계', '전기계량기', '전기미터', '미터기'], clues: ['집집마다 하나씩 있다', '숫자가 계속 올라간다', '한 달에 한 번 확인한다', '예전에는 사람이 직접 보러 다녔다', '전기를 얼마나 썼는지 재는 기계']},
+  {ans: '덕유산', alt: ['덕유'], clues: ['두 개의 도에 걸쳐 있다', '국립공원이다', '겨울 눈꽃으로 유명하다', '곤돌라를 타고 올라간다', '무주에 있는 산']},
+  {ans: '노래방', alt: [], clues: ['시간 단위로 돈을 낸다', '서비스로 시간을 더 주기도 한다', '점수가 나온다', '탬버린이 있다', '마이크 잡고 노래하는 곳']},
+  {ans: '번개', alt: ['벼락', '낙뢰'], clues: ['하늘에서 생긴다', '소리보다 먼저 온다', '높은 곳을 좋아한다', '전기 현상이다', '천둥과 함께 번쩍']},
+  {ans: '김치', alt: ['배추김치'], clues: ['시간이 지나면 맛이 변한다', '지역마다 만드는 법이 다르다', '겨울 직전에 한꺼번에 만든다', '전용 냉장고가 있다', '배추와 고춧가루']},
+  {ans: '변압기', alt: ['주상변압기', '트랜스'], clues: ['높은 곳에 달려 있다', '통처럼 생겼다', '여름에 고생을 많이 한다', '전봇대 위에 있다', '전압을 바꿔 주는 장치']},
+  {ans: '삼겹살', alt: ['삼겹'], clues: ['회식 단골이다', '옷에 냄새가 밴다', '쌈을 싸 먹는다', '소주와 잘 어울린다', '불판에 굽는 돼지고기']},
+  {ans: '세종대왕', alt: ['세종'], clues: ['조선 시대 사람이다', '광화문에 앉아 있다', '집현전을 아꼈다', '만 원짜리에 있다', '한글을 만든 왕']},
+  {ans: '지하철', alt: ['전철'], clues: ['전기로 움직인다', '시간표대로 다닌다', '노선마다 색이 다르다', '출퇴근 시간엔 꽉 찬다', '땅 밑으로 다니는 열차']},
+  {ans: '월급', alt: ['월급날', '급여'], clues: ['한 달에 한 번 온다', '숫자로 되어 있다', '들어오자마자 나간다', '통장을 스쳐 지나간다', '일하고 받는 돈']}];
+
+function tqNorm(s){ return String(s == null ? '' : s).toLowerCase().replace(/[\s·.,!?~\-_'"()]/g, ''); }
+// 텔레파시: 팀 안에서 같은 답을 쓴 최대 인원 / 팀 인원 × 100 (2명 이상 일치해야 점수)
+function judgeTelep(teams, answers){
+  const out = {};
+  Object.keys(teams).forEach(t => {
+    const m = teams[t], g = {};
+    m.forEach(pid => { const a = String((answers || {})[pid] || '').trim(), k = tqNorm(a); if (!k) return; (g[k] = g[k] || {a, n: 0}).n++; });
+    const groups = Object.values(g).sort((x, y) => y.n - x.n), best = groups.length ? groups[0].n : 0;
+    out[t] = {groups, best, size: m.length, pts: best >= 2 && m.length ? Math.round(best / m.length * 100) : 0};
+  });
+  return out;
+}
+// 숫자 감 잡기: 정답에 가까운 순서로 3·2·1점 (같은 차이는 같은 점수)
+function judgeNumq(teamIds, subs, ans){
+  const out = {}, rows = [];
+  teamIds.forEach(t => { const s = (subs || {})['t' + t], v = s ? Number(s.v) : NaN; out[t] = {v: isNaN(v) ? null : v, by: s ? s.by : '', diff: isNaN(v) ? null : Math.abs(v - ans), pts: 0}; if (!isNaN(v)) rows.push(t); });
+  rows.sort((a, b) => out[a].diff - out[b].diff);
+  let rank = 0, prev = null;
+  rows.forEach((t, i) => { if (prev === null || out[t].diff !== prev){ rank = i + 1; prev = out[t].diff; } out[t].rank = rank; out[t].pts = rank <= 3 ? 4 - rank : 0; });
+  return out;
+}
+function clueShown(q, tnow){ const n = asList(q.clues).length; return Math.max(1, Math.min(n, Math.floor((tnow - q.openAt) / CLUE_STEP) + 1)); }
+// 단서 추리: 빨리 맞힐수록 큰 점수 (첫 단서 5점 … 마지막 단서 1점), 틀리면 0점
+function judgeClue(teamIds, subs, q){
+  const out = {}, n = asList(q.clues).length, oks = [q.ans].concat(asList(q.alt)).map(tqNorm);
+  teamIds.forEach(t => {
+    const s = (subs || {})['t' + t];
+    if (!s){ out[t] = {a: '', ok: false, k: 0, pts: 0}; return; }
+    const k = clueShown(q, Number(s.at) || q.openAt), ok = oks.includes(tqNorm(s.a));
+    out[t] = {a: String(s.a), by: s.by || '', ok, k, pts: ok ? n - k + 1 : 0};
+  });
+  return out;
+}
+// 순서 맞히기: 항목은 정답 순서대로 적어 둠 (v = 공개 때 보여 줄 값)
+const ORDER_PRESETS = [
+  {q: '조합 80년의 큰 사건, 오래된 순으로', lv: '쉬움', lo: '가장 오래된 일', hi: '가장 최근 일', items: [
+    ['경전자치노동조합 결성', '1946'], ['전기 3사 통합, 한국전력노동조합으로 재결성', '1961'], ['김시자 열사 분신', '1996'], ['발전 부문 분리', '2001'], ['전국전력산업노동조합연맹 출범', '2023']]},
+  {q: '1970~80년대, 일어난 순으로', lv: '중상', lo: '가장 먼저', hi: '가장 나중', items: [
+    ['순직사원 위령탑 건립', '1974'], ['창립기념일을 1946년으로 변경', '1978'], ['신군부 정화조치로 위원장 퇴진', '1980'], ['위령탑 청평 호명호반으로 이전', '1986'], ['정년 58세 연장', '1987']]},
+  {q: '숫자만 보고 작은 순으로', lv: '어려움', lo: '가장 작은 숫자', hi: '가장 큰 숫자', items: [
+    ['창립 때 모인 인원', '30여 명'], ['1985년 지부 수', '51개'], ['2000년 첫 직선 위원장 지지율', '83%'], ['1961년 재결성 첫해 분회 수', '88개'], ['2026년 지회 수', '290개']]}
+];
+// 처음 보여 줄 순서: 어느 항목도 제자리에 없게 (안 건드리면 0점)
+const ORDER_SHOW = ['20413', '34102', '43021', '14320'];
+function orderStr(o, n){ const s = String(o == null ? '' : o); if (s.length !== n) return ''; const seen = {}; for (const c of s){ const k = Number(c); if (!(k >= 0 && k < n) || seen[c]) return ''; seen[c] = 1; } return s; }
+function orderMove(o, pos, d){ const a = String(o).split(''), j = pos + d; if (pos < 0 || pos >= a.length || j < 0 || j >= a.length) return a.join(''); const x = a[pos]; a[pos] = a[j]; a[j] = x; return a.join(''); }
+// 제자리에 놓은 항목 하나당 1점
+function judgeOrder(teamIds, subs, n){
+  const out = {};
+  teamIds.forEach(t => { const s = (subs || {})['t' + t], o = s ? orderStr(s.o, n) : '';
+    const marks = o ? o.split('').map((c, k) => Number(c) === k) : [];
+    out[t] = {o, by: s ? (s.by || '') : '', ok: marks.filter(Boolean).length, marks, pts: marks.filter(Boolean).length}; });
+  return out;
+}
+function orderListHtml(q, o, opt){
+  const items = asList(q.items), vals = asList(q.vals), n = items.length, ord = orderStr(o, n) || orderStr(q.show, n) || items.map((_, i) => i).join('');
+  return ord.split('').map((c, k) => { const i = Number(c);
+    return `<div class="row" style="gap:8px"><span class="num">${k + 1}</span><span style="flex:1;font-weight:700">${esc(items[i])}${opt && opt.vals ? ` <span class="muted">${esc(vals[i] || '')}</span>` : ''}</span>
+      ${opt && opt.move ? `<button class="sm" data-om="${k}" data-d="-1" ${k === 0 ? 'disabled' : ''} aria-label="위로">▲</button><button class="sm" data-om="${k}" data-d="1" ${k === n - 1 ? 'disabled' : ''} aria-label="아래로">▼</button>` : ''}</div>`; }).join('');
+}
+function tqRank(tally, teamIds){
+  const rows = teamIds.map(t => ({team: t, total: Number((tally || {})[t]) || 0})).sort((a, b) => b.total - a.total);
+  let rank = 0, prev = null;
+  rows.forEach((r, i) => { if (prev === null || r.total !== prev){ rank = i + 1; prev = r.total; } r.rank = rank; });
+  return rows;
+}
+function tqQuestionText(g, q){ return g === 'clue' ? '이것은 무엇일까요?' : String(q.text || ''); }
+// 마감 뒤 공개 화면 (참가자 · 사회자 · 큰 화면 공용)
+function tqRevealHtml(g, q, cfg, myT){
+  const res = (q.res || {}).teams || {}, ids = Object.keys(res).map(Number).sort((a, b) => (res[b].pts || 0) - (res[a].pts || 0) || a - b);
+  const row = (t, mid, sub) => `<div class="row" style="align-items:flex-start${Number(myT) === t ? ';box-shadow:inset 4px 0 0 var(--accent);padding-left:10px' : ''}"><span class="dot" style="background:${teamColor(t)};margin-top:6px"></span>
+    <div style="flex:1"><div style="font-weight:700">${esc(teamName(cfg, t))} <span class="muted">${mid}</span></div>${sub ? `<div class="muted" style="margin-top:2px">${sub}</div>` : ''}</div>
+    <span style="font-weight:900;color:var(--gold)">+${res[t].pts || 0}</span></div>`;
+  if (g === 'telep') return `<div class="card center"><div class="muted">질문</div><div style="font-size:22px;font-weight:900">${esc(q.text)}</div></div>
+    <div class="card">${ids.map(t => row(t, '일치 ' + res[t].best + '/' + res[t].size, asList(res[t].groups).map(x => esc(x.a) + (x.n > 1 ? ' ×' + x.n : '')).join(' · ') || '답 없음')).join('')}</div>`;
+  if (g === 'order') return `<div class="card"><div class="center muted">${esc(q.text)} · 정답</div>${orderListHtml(q, asList(q.items).map((_, i) => i).join(''), {vals: true})}</div>
+    <div class="card">${ids.map(t => row(t, res[t].o ? res[t].ok + '개 맞음' : '답 없음', res[t].o ? asList(res[t].marks).map(m => m ? '⭕' : '❌').join(' ') : '')).join('')}</div>`;
+  if (g === 'numq') return `<div class="card center"><div class="muted">${esc(q.text)}</div><div style="font-size:38px;font-weight:900">${Number(q.ans).toLocaleString()}<span style="font-size:18px"> ${esc(q.unit || '')}</span></div></div>
+    <div class="card">${ids.map(t => row(t, res[t].v == null ? '답 없음' : Number(res[t].v).toLocaleString() + ' ' + esc(q.unit || ''), res[t].v == null ? '' : '차이 ' + Number(res[t].diff).toLocaleString())).join('')}</div>`;
+  return `<div class="card center"><div class="muted">정답</div><div style="font-size:38px;font-weight:900">${esc(q.ans)}</div></div>
+    <div class="card">${ids.map(t => row(t, res[t].a ? esc(res[t].a) + (res[t].ok ? ' ⭕' : ' ❌') : '답 없음', res[t].a ? res[t].k + '번째 단서에서 제출' : '')).join('')}</div>`;
+}
+function tqFmt(game){ return game === 'invest' ? fmtWon : null; }
+function tqRankHtml(rows, cfg, fmt){
+  return rows.map(r => `<div class="row"><span class="num">${r.rank}</span><span class="dot" style="background:${teamColor(r.team)}"></span><span style="flex:1;font-weight:700">${esc(teamName(cfg, r.team))}</span><span class="muted">${fmt ? fmt(r.total) : r.total + '점'}</span></div>`).join('');
+}
+
+// ───────── 타임머신 투자: 1980년 말부터 10년씩, 팀 돈을 나눠 넣고 다음 구간 결과로 불리기
+// 금액 단위는 만 원. 배수는 연말 종가 → 다음 구간 연말 종가(마지막은 2026.11.30 종가), 원화 기준, 세금·배당 제외. 출처와 계산은 진행안 문서에 정리
+const INVEST_SEED = 2200;   // 2,200만 원 = 1980년 대치동 은마 34평 한 채 값쯤 (1979년 분양가 2,100만~2,300만 원)
+const INVEST_SECS = 120;
+const INVEST_ROUNDS = [
+  {from: '1980년 말', to: '1990년 말', news: ['12월, 컬러 TV 방송이 시작됐다', '오일쇼크로 물가가 치솟고 성장률은 마이너스', '금값이 1월에 사상 최고를 찍고 내려오는 중', '은행 정기예금 금리가 연 18%대', '미국에서 애플이라는 컴퓨터 회사가 막 상장했다'],
+   assets: [{k: 'apt', n: '대치동 은마아파트', d: '34평 한 채가 2,200만 원쯤 · 갓 입주', m: 8}, {k: 'stk', n: '한국 주식', d: '종합주가지수 100 근처', m: 6.5}, {k: 'aapl', n: '애플 주식', d: '이달에 막 상장한 회사', m: 2.7}, {k: 'dep', n: '은행 정기예금', d: '연 18%대', m: 2.6}, {k: 'gold', n: '금', d: '올해 초가 사상 최고가', m: 0.7}]},
+  {from: '1990년 말', to: '2000년 말', news: ['주가지수가 작년에 1000을 넘었다가 올해 23% 빠졌다', '분당·일산 신도시 아파트가 한창 지어지는 중', '이라크가 쿠웨이트를 침공해 전쟁 직전', '독일이 통일됐다', '정기예금 금리는 연 10%'],
+   assets: [{k: 'apt', n: '대치동 은마아파트', d: '10년 새 8배 올랐다', m: 1.4}, {k: 'stk', n: '한국 주식', d: '종합주가지수 700 근처', m: 0.7}, {k: 'aapl', n: '애플 주식', d: '매킨토시로 잘나가는 중', m: 1.2}, {k: 'dep', n: '은행 정기예금', d: '연 10%', m: 2.4}, {k: 'gold', n: '금', d: '10년째 내리막', m: 1.2}]},
+  {from: '2000년 말', to: '2010년 말', news: ['닷컴 거품이 꺼지며 코스피가 1년 새 반토막', '애플 주가는 1년 새 71% 폭락, 망한다는 말까지', '외환위기 3년째, 구조조정이 한창', '금값은 20년째 내리막', '정기예금 금리는 연 7%'],
+   assets: [{k: 'apt', n: '대치동 은마아파트', d: '34평 2억 5,000만 원쯤', m: 4.4}, {k: 'sec', n: '삼성전자 주식', d: '1년 새 40% 빠졌다', m: 6}, {k: 'aapl', n: '애플 주식', d: '1년 새 71% 폭락', m: 39}, {k: 'dep', n: '은행 정기예금', d: '연 7%', m: 1.5}, {k: 'gold', n: '금', d: '20년 만의 바닥권', m: 4.7}]},
+  {from: '2010년 말', to: '2020년 말', news: ['금융위기를 넘기고 코스피가 2000을 회복', '아이폰4와 갤럭시S가 나왔다', '금값이 사상 최고를 새로 썼다', '강남 집값은 꼭지라는 말이 많다', '미국 기술주(나스닥)는 아직 닷컴 거품 때 고점의 절반'],
+   assets: [{k: 'apt', n: '대치동 은마아파트', d: '34평 11억 원쯤 · 고점 논란', m: 1.9}, {k: 'sec', n: '삼성전자 주식', d: '10년 새 6배 올랐다', m: 4.3}, {k: 'aapl', n: '애플 주식', d: '10년 새 39배 올랐다', m: 11}, {k: 'ndq', n: '나스닥 지수', d: '미국 기술주 묶음 · 닷컴 고점의 절반', m: 4.6}, {k: 'gold', n: '금', d: '사상 최고가', m: 1.3}]},
+  {from: '2020년 말', to: '지금 (2026년 11월 말)', news: ['코로나 한복판, 백신 접종이 막 시작됐다', '동학개미 열풍에 코스피 사상 최고 · 삼성전자 8만 원 돌파', '테슬라 주가가 1년 새 8배가 됐다', '비트코인이 1년 새 4배 올라 3만 달러 코앞', '기준금리 0.5% · 집값 급등'],
+   assets: [{k: 'apt', n: '대치동 은마아파트', d: '34평 21억 원쯤', m: 1.6}, {k: 'sec', n: '삼성전자 주식', d: '8만 전자 · 사상 최고가', m: 2.4}, {k: 'aapl', n: '애플 주식', d: '10년 새 11배 올랐다', m: 3.3}, {k: 'tsla', n: '테슬라 주식', d: '1년 새 8배 올랐다', m: 2.1}, {k: 'btc', n: '비트코인', d: '1년 새 4배 · 3만 달러 코앞', m: 2.5}, {k: 'gold', n: '금', d: '10년 만에 가장 많이 오른 해', m: 2.3}]}];
+function fmtWon(man){
+  man = Math.round(Number(man) || 0);
+  const jo = Math.floor(man / 1e8), eok = Math.floor(man % 1e8 / 1e4), rest = man % 1e4, p = [];
+  if (jo) p.push(jo.toLocaleString() + '조'); if (eok) p.push(eok.toLocaleString() + '억'); if (rest && !jo) p.push(rest.toLocaleString() + '만');
+  return (p.join(' ') || '0') + ' 원';
+}
+function fmtMult(m){ return m >= 100 ? Math.round(m).toLocaleString() + '배' : (Math.round(m * 10) / 10) + '배'; }
+function investStep(cash){ return Math.max(1, Math.round(cash / 10)); }
+// 한 팀의 배분을 규칙에 맞게 다듬기: 음수·한도·보유 현금 초과를 잘라냄
+function investClean(rd, cash, a){
+  const out = {}; let left = Math.max(0, Math.round(cash));
+  rd.assets.forEach(x => { let v = Math.max(0, Math.round(Number((a || {})[x.k]) || 0)); if (x.cap) v = Math.min(v, x.cap); v = Math.min(v, left); if (v > 0){ out[x.k] = v; left -= v; } });
+  return {a: out, left};
+}
+// 버튼 한 번: delta만큼 더하거나 빼기, 'all'이면 남은 현금 전부
+function investAdjust(rd, cash, a, k, delta){
+  const c = investClean(rd, cash, a), x = rd.assets.find(y => y.k === k); if (!x) return c.a;
+  const cur = c.a[k] || 0, max = Math.min(cur + c.left, x.cap || Infinity);
+  let v = delta === 'all' ? max : cur + delta;
+  v = Math.max(0, Math.min(max, Math.round(v)));
+  const out = Object.assign({}, c.a); if (v > 0) out[k] = v; else delete out[k];
+  return out;
+}
+// 금액을 직접 정하기 (만 원 단위 절대값). 넣을 수 있는 만큼만 들어감
+function investSet(rd, cash, a, k, v){
+  const c = investClean(rd, cash, a);
+  return investAdjust(rd, cash, a, k, (Math.round(Number(v)) || 0) - (c.a[k] || 0));
+}
+function investSettle(rd, cashMap, bets){
+  const teams = {};
+  Object.keys(cashMap).forEach(t => {
+    const before = Math.round(Number(cashMap[t]) || 0), c = investClean(rd, before, ((bets || {})['t' + t] || {}).a);
+    let after = c.left; rd.assets.forEach(x => { after += (c.a[x.k] || 0) * x.m; });
+    teams[t] = {before, after: Math.round(after), a: c.a, left: c.left};
+  });
+  return teams;
+}
+// 결과 공개 때 자산마다 한 줄 설명 (왜 올랐나·내렸나). 배수는 원화 기준이라 환율 얘기가 섞임
+const INVEST_WHY = [
+  {apt: '강남 개발과 8학군, 86~88년 3저 호황과 올림픽 전후로 집값이 뛰었다', stk: '저유가·저금리·저달러 3저 호황. 1989년에 종합주가지수가 처음 1000을 넘었다', aapl: '1984년 매킨토시를 냈지만 85년에 잡스가 쫓겨나는 등 부침이 있었다', dep: '금리가 16%대에서 10%로 내려왔지만 복리로 10년이면 2.6배', gold: '1980년 초 사상 최고가를 찍은 뒤 고금리와 강달러에 20년 하락이 시작됐다'},
+  {dep: '10%대 금리에 외환위기 때는 20%대까지 올랐다. 가만히 넣어 둔 게 1등', apt: '분당·일산 등 신도시 200만 호 공급으로 10년 내내 잠잠했고 외환위기 때 급락했다 회복', aapl: '윈도95에 밀려 파산 직전까지 가서 달러로는 30% 빠졌다. 환율이 716원에서 1,260원이 돼 원화로는 본전', gold: '달러로는 30% 떨어졌는데 환율이 올라 원화로는 조금 남았다', stk: '1989년 고점 뒤 내리막, 97년 외환위기, 99년 IT 거품 뒤 2000년에 다시 반토막'},
+  {aapl: '2001년 아이팟, 2007년 아이폰, 2010년 아이패드. 망한다던 회사가 39배', sec: '반도체와 휴대폰에서 세계 1위권으로 올라섰다', gold: '9·11과 금융위기, 달러 약세로 272달러에서 1,421달러까지', apt: '2001~2006년 저금리와 강남 재건축 붐. 2억 5,000만 원이 11억 원이 됐다', dep: '금리가 4~5%대로 내려와 10년에 1.5배'},
+  {aapl: '아이폰 생태계로 2020년 시가총액 2조 달러를 넘었다', ndq: '빅테크 독주에 코로나 때 풀린 돈이 더해졌다', sec: '반도체 슈퍼사이클과 2018년 액면분할, 2020년 동학개미로 8만 전자', apt: '2013년까지 내리다가 2017~2020년에 급등해 21억 원', gold: '2011년 고점 뒤 긴 조정을 거쳐 2020년 코로나 때 다시 올랐다'},
+  {aapl: '등락은 있었지만 꾸준히 올라 354달러. 환율도 1,086원에서 1,325원으로 올랐다', btc: '2022년에 1만 6,000달러까지 빠졌다가 현물 ETF 승인 뒤 급등, 올해 조정을 받아 6만 달러 선', sec: '2022~23년 반도체 불황에 5만 전자까지 갔다가 AI 메모리 붐으로 19만 원대', gold: '각국 중앙은행이 사들이며 2025년 말 4,300달러대까지 갔다가 올해 조정', tsla: '2021년 급등, 2022년 65% 급락을 오가며 결국 2.1배', apt: '2021년 고점, 금리 인상기 조정, 2025년 43억 신고가 뒤 재건축 분담금 문제로 34억 원대'}
+];
+function investRevealHtml(rd, res, cfg, myT){
+  const why = INVEST_WHY[INVEST_ROUNDS.indexOf(rd)] || {};
+  const ms = rd.assets.slice().sort((a, b) => b.m - a.m), top = Math.min(ms[0].m, 40);
+  const ids = Object.keys(res || {}).map(Number).sort((a, b) => res[b].after - res[a].after);
+  return `<div class="card"><div class="sec-t">${esc(rd.to)} 결과</div>${ms.map(x => `<div class="row" style="flex-wrap:wrap"><span style="flex:1;font-weight:700">${esc(x.n)}</span>
+      <span style="width:34%;height:10px;border-radius:5px;background:var(--line);overflow:hidden"><span style="display:block;height:100%;width:${Math.max(3, Math.min(100, x.m / top * 100))}%;background:${x.m >= 1 ? 'var(--gold)' : 'var(--accent)'}"></span></span>
+      <span style="width:76px;text-align:right;font-weight:900;color:${x.m >= 1 ? 'var(--gold)' : 'var(--accent)'}">${fmtMult(x.m)}</span>${why[x.k] ? `<div class="muted" style="flex-basis:100%;font-size:.86em;margin-top:2px;line-height:1.45">${esc(why[x.k])}</div>` : ''}</div>`).join('')}</div>
+    <div class="card"><div class="sec-t">팀 자산</div>${ids.map((t, i) => `<div class="row" style="align-items:flex-start${Number(myT) === t ? ';box-shadow:inset 4px 0 0 var(--accent);padding-left:10px' : ''}"><span class="num">${i + 1}</span><span class="dot" style="background:${teamColor(t)};margin-top:6px"></span>
+      <div style="flex:1"><div style="font-weight:700">${esc(teamName(cfg, t))}</div><div class="muted" style="margin-top:2px">${rd.assets.filter(x => res[t].a && res[t].a[x.k]).map(x => esc(x.n.split(' ')[0]) + ' ' + fmtWon(res[t].a[x.k])).concat(res[t].left ? ['현금 ' + fmtWon(res[t].left)] : []).join(' · ') || '투자 안 함'}</div></div>
+      <div style="text-align:right"><div style="font-weight:900">${fmtWon(res[t].after)}</div><div class="muted">${fmtWon(res[t].before)}에서</div></div></div>`).join('')}</div>`;
+}
+
+
+// ── 밸런스 팀 짜기: 둘 중 하나를 22번 고르고, 답이 많이 겹치는 사람끼리 팀
+// [보기 A, 보기 B, 짧은 이름 A, 짧은 이름 B]
+const BAL_ITEMS = [
+  ['물냉', '비냉'], ['짜장', '짬뽕'], ['찍먹', '부먹'], ['소주', '맥주'], ['후라이드', '양념'],
+  ['아이스 아메리카노', '뜨거운 아메리카노', '아아', '뜨아'],
+  ['민트초코 좋아', '민트초코 싫어', '민초 좋아', '민초 싫어'],
+  ['파인애플 피자 좋아', '파인애플 피자 싫어', '파인애플 피자 좋아', '파인애플 피자 싫어'],
+  ['바다', '산'], ['여름', '겨울'], ['강아지', '고양이'],
+  ['영화관', '집에서 넷플릭스', '영화관', '집 넷플릭스'],
+  ['노래방 가면 마이크 잡는다', '노래방 가면 박수 친다', '마이크파', '박수파'],
+  ['아침형', '저녁형'], ['계획 여행', '즉흥 여행'],
+  ['쉬는 날엔 밖으로', '쉬는 날엔 집콕', '밖으로', '집콕'],
+  ['전화', '문자(카톡)', '전화', '카톡'],
+  ['약속엔 10분 먼저', '약속엔 딱 맞춰', '10분 먼저', '딱 맞춰'],
+  ['회의는 짧게 자주', '회의는 한 번에 길게', '회의 짧게 자주', '회의 한 번에 길게'],
+  ['일은 미리미리', '일은 마감 직전에 몰아서', '미리미리', '마감 직전'],
+  ['회식은 1차만 깔끔히', '회식은 끝까지 간다', '1차만', '끝까지'],
+  ['월급 오르면 저축', '월급 오르면 일단 쓴다', '저축', '일단 쓴다']
+].map((x, i) => ({id: 'b' + (i + 1), a: x[0], b: x[1], sa: x[2] || x[0], sb: x[3] || x[1]}));
+function balStr(ans){ return BAL_ITEMS.map(it => { const v = (ans || {})[it.id]; return v === 'a' || v === 'b' ? v : '-'; }).join(''); }
+function balCount(s){ return String(s || '').replace(/-/g, '').length; }
+// 둘이 같은 답을 고른 문항 수 / 둘 다 답한 문항 수
+function balMatch(s1, s2){ let same = 0, n = 0; for (let i = 0; i < BAL_ITEMS.length; i++){ const x = (s1 || '')[i], y = (s2 || '')[i]; if ((x === 'a' || x === 'b') && (y === 'a' || y === 'b')){ n++; if (x === y) same++; } } return {same, n}; }
+function balSim(s1, s2){ const m = balMatch(s1, s2); return m.same + (BAL_ITEMS.length - m.n) * 0.5; }   // 안 고른 문항은 반반으로 침
+// 인원을 고르게 나눈 n팀 중, 팀 안 일치 합계가 가장 큰 조합을 찾음 (여러 번 섞어 보고 맞바꾸며 개선)
+function balTeams(people, n, rnd){
+  rnd = rnd || Math.random;
+  const N = people.length, teams = {}; if (!N) return {teams};
+  const sim = people.map(x => people.map(y => balSim(x.s, y.s)));
+  const size = []; for (let t = 0; t < n; t++) size.push(Math.floor(N / n) + (t < N % n ? 1 : 0));
+  const slot = []; size.forEach((k, t) => { for (let i = 0; i < k; i++) slot.push(t); });
+  const within = (as, i, skip) => { let v = 0; for (let j = 0; j < N; j++) if (j !== i && j !== skip && as[j] === as[i]) v += sim[i][j]; return v; };
+  let best = null, bestV = -1;
+  for (let rep = 0; rep < 60; rep++){
+    const idx = people.map((_, i) => i); for (let i = N - 1; i > 0; i--){ const j = Math.floor(rnd() * (i + 1)); [idx[i], idx[j]] = [idx[j], idx[i]]; }
+    const as = new Array(N); idx.forEach((pi, k) => as[pi] = slot[k]);
+    for (let guard = 0; guard < 400; guard++){
+      let bi = -1, bj = -1, bd = 1e-9;
+      for (let i = 0; i < N; i++) for (let j = i + 1; j < N; j++){
+        if (as[i] === as[j]) continue;
+        const before = within(as, i) + within(as, j);
+        const ti = as[i], tj = as[j]; as[i] = tj; as[j] = ti;
+        const after = within(as, i) + within(as, j); as[i] = ti; as[j] = tj;
+        if (after - before > bd){ bd = after - before; bi = i; bj = j; }
+      }
+      if (bi < 0) break;
+      const x = as[bi]; as[bi] = as[bj]; as[bj] = x;
+    }
+    let v = 0; for (let i = 0; i < N; i++) v += within(as, i);
+    if (v > bestV){ bestV = v; best = as.slice(); }
+  }
+  people.forEach((p, i) => teams[p.pid] = best[i] + 1);
+  return {teams, score: bestV / 2};
+}
+// 한 팀의 일치율(%)과 전원이 똑같이 고른 문항
+function balTeamInfo(strs){
+  let same = 0, n = 0;
+  for (let i = 0; i < strs.length; i++) for (let j = i + 1; j < strs.length; j++){ const m = balMatch(strs[i], strs[j]); same += m.same; n += m.n; }
+  const common = [];
+  if (strs.length >= 2) BAL_ITEMS.forEach((it, k) => { const v = strs[0][k]; if ((v === 'a' || v === 'b') && strs.every(s => s[k] === v)) common.push(v === 'a' ? it.sa : it.sb); });
+  return {rate: n ? Math.round(same / n * 100) : null, common};
+}
+function balChips(list, max){ const a = list.slice(0, max || 99); return a.map(x => `<span style="display:inline-block;border:1px solid var(--line);border-radius:999px;padding:.25em .7em;margin:.15em .2em .15em 0;font-weight:700">${esc(x)}</span>`).join('') + (list.length > a.length ? ` <span class="muted">외 ${list.length - a.length}개</span>` : ''); }
+
+
+// ── 노동법 O/X: 실제 판결 9건. 문제를 한꺼번에 주고 팀이 오가며 고른 뒤, 마감하면 한 문제씩 공개
+// rd 1 = 징계(O: 법원이 징계를 인정), rd 2 = 산재(O: 산재로 인정). 문제·정답은 사회자가 준 문서 그대로, more(해설 포인트)는 판결문 원문을 읽고 풀어 쓴 것
+const OX_ROUNDS = {1: {name: '이 징계, 법원이 인정했을까?', short: '징계', o: '징계 정당', x: '징계 부당'}, 2: {name: '이거 산재일까?', short: '산재', o: '산재 맞다', x: '산재 아니다'}};
+const OX_SECS = 70;   // 문제당 시간
+const OX_ITEMS = [
+  {id: 'a1', more: ["판단 기준: 어떤 징계를 할지는 원칙적으로 회사 재량이다. 법원은 징계가 사회통념상 현저하게 타당성을 잃었을 때만 위법하다고 본다.", "법원이 본 사실: 인화성·폭발성 물질을 대량 보관해 사고가 나면 인근 주민까지 피해를 본다. 탈의실과 위험물 탱크는 약 20m였다. 그날은 1년에 한 번 있는 정비기간이라 설비를 직접 분해·세척해야 해서 평소보다 위험했다.", "결론: 실제 사고가 났는지와 상관없이 위험을 만든 것 자체가 문제이고, 감봉 1개월은 과하지 않다.", "같은 판결의 다른 쟁점: 회사가 요구한 \"반성과 사죄가 담긴 시말서\"는 양심의 자유를 침해해서 정당한 업무명령이 아니라고 봤다. 그런 시말서를 안 냈다는 것은 징계사유가 못 된다.", "2심 판결을 깨고 돌려보낸 판결이다. 돌려보낸 뒤의 최종 결과는 확인하지 않았다."], rd: 1, t: '새벽에 회사에서 잔 직원들',
+    bg: '인화성·폭발성 물질을 탱크에 보관하는 화학공장이다. 직원들은 입사 때 "허가 없이 직장 내 음주를 하지 않겠다"는 안전서약서를 썼다. 직원 세 명이 전날 저녁부터 새벽까지 술을 마시고 집에 가지 않은 채 새벽 4~5시에 회사 탈의실에 들어가 잤다. 탈의실은 위험물 탱크에서 약 20m 거리다. 그날 오전은 1년에 한 번 있는 설비 정비기간이어서 직접 설비를 분해하고 세척해야 했고, 이들은 술이 덜 깬 채 작업했다. 사고는 없었다.',
+    s: [['회사', '안전수칙 위반이다. 감봉 1개월.'], ['직원', '사고도 없었는데 과하다.']], ans: 'o', out: '감봉 1개월 정당',
+    why: '큰 사고로 이어질 수 있는 사업장에서는 안전 규율이 엄격히 지켜져야 하고, 사고가 실제로 났는지와 상관없이 위험을 만든 것 자체가 징계 대상이라고 봤다.', flip: '2심은 과하다고 봤지만 대법원이 뒤집었다.', cite: '대법원 2014. 6. 26. 선고 2014두35799'},
+  {id: 'a2', more: ["경과: 지방노동위는 징계가 정당하다고 봤고, 중앙노동위는 징계사유는 되지만 감봉이 과하다고 봤다. 법원(2심·대법원)은 한발 더 나아가 수염 금지 규정 자체가 무효라고 했다.", "판단 기준: 회사의 영업의 자유와 근로자의 일반적 행동자유권이 부딪치면 양쪽을 저울질해 조화를 찾아야 한다. 회사가 용모·복장을 합리적인 범위에서 제한하는 것 자체는 가능하다고 했다.", "무효로 본 이유: 외국인 콧수염만 빼고 전면·일률 금지다. 수염이 고객 신뢰를 떨어뜨린다는 근거 자료가 없다. 기장은 승객을 직접 대면해 서비스하는 자리가 아니다. 수염을 지키려면 퇴사 말고는 방법이 없다.", "안전 주장에 대해: 외국인 직원에게는 허용해 왔고 다른 항공사도 전면 금지하지 않는다. 업무 특성에 맞춰 구체적으로 제한하는 다른 방법도 가능하다.", "한마디: \"용모 규정은 안 된다\"가 아니라 \"전면 금지는 지나치다\"는 판결이다."], rd: 1, t: '턱수염 기른 기장',
+    bg: '항공사 용모규정에 "남자 직원은 수염을 길러서는 안 된다"고 적혀 있다. 다만 외국인 직원의 콧수염은 허용한다. 20년 가까이 근무한 기장이 턱수염을 길렀고 면도 지시도 따르지 않았다.',
+    s: [['회사', '고객 신뢰와 운항 안전을 위한 규정이고, 지시까지 어겼다. 감봉 1개월.'], ['기장', '수염은 개인의 자유이고 업무와 무관하다.']], ans: 'x', out: '감봉 1개월 위법',
+    why: '수염을 전면 금지한 규정 자체가 무효라고 봤다. 기장은 승객을 직접 응대하는 자리가 아니고, 외국인에게는 허용하면서 안전을 이유로 드는 것은 근거가 없다고 했다. 수염을 지키려면 퇴사 외에 방법이 없다는 점도 이유로 들었다.', flip: '', cite: '대법원 2018. 9. 13. 선고 2017두62549'},
+  {id: 'a3', more: ["쟁점: 국가공무원법의 성실의무(제56조)와 복종의무(제57조)를 어겼는지.", "성실의무: 병실 배정은 원무팀 일이고 수간호사는 그에 따를 의무가 있다는 점은 법원도 인정했다. 다만 10개월 아기의 보호자가 1인실을 원하는 상황이면 배정 전에 \"소아과에는 1인실이 없다\", \"그 층에 볼거리 환자가 있다\"는 정보를 줬어야 한다. 원무팀이 하지 않은 설명을 수간호사가 보충한 것이라 설명의무를 이행한 것으로 봤다.", "복종의무: 지시는 \"어떤 경우에도 문제를 제기하지 말라\"가 아니라 \"환자 처우에 문제가 없으면 원무팀 의견을 존중하라\"는 정도로 해석했다. 이 처분 뒤에도 수간호사들의 문제 제기는 있었지만 다른 징계는 없었다는 점도 봤다.", "한마디: 지시 위반인지는 문구만이 아니라 그 지시가 나온 배경과 목적으로 범위를 정한다.", "1심은 병원 승소, 2심이 견책을 취소했고 그대로 확정됐다."], rd: 1, t: '한마디 한 수간호사',
+    bg: '병실 배정은 원무팀 업무인데, 병동 수간호사들이 배정에 이의를 제기하는 일이 잦았다. 그래서 "원무팀 배정을 거부하지 말라"는 지시가 내려와 있었다. 어느 날 고열이 난 10개월 아기의 엄마가 1인실을 원했다. 소아과 병동에는 1인실이 없어 원무팀은 별다른 설명 없이 내과 병동 1인실을 배정했다. 그 층에는 볼거리 환자들이 격리 입원 중이었다. 수간호사가 엄마에게 "이 병동은 볼거리 환자가 많은데 괜찮겠어요?"라고 말했고, 엄마는 소아과 2인실로 바꿨다.',
+    s: [['병원', '배정을 돌려서 거부한 것이고 지시 위반이다. 견책.'], ['수간호사', '보호자가 알아야 할 사실을 알렸을 뿐이다.']], ans: 'x', out: '견책 취소',
+    why: '원무팀이 했어야 할 설명을 수간호사가 대신 한 것이고, 지시도 어떤 경우든 문제를 제기하지 말라는 뜻은 아니라고 봤다.', flip: '1심은 병원의 손을 들었지만 2심이 뒤집었다.', cite: '서울고법 2014. 7. 15. 선고 2013누25193 (확정)',
+    note: '공무원 징계 사건이다. 국립병원 소속 간호사에 대한 국가공무원법상 견책이며, 근로기준법 사건이 아니다.'},
+  {id: 'a4', more: ["판단 기준: 해고는 사회통념상 고용관계를 계속할 수 없을 정도로 근로자에게 책임 있는 사유가 있어야 정당하다. 징계사유를 하나씩 떼어 보지 않고 전체로 판단하며, 징계사유로 삼지 않은 비위도 수위를 정할 때 참작할 수 있다.", "인정된 사유 세 가지: 승진과 관련한 부당한 언동(투서 압박), 책상서랍으로 상사를 위협한 것, 동료·상사와의 대화를 몰래 녹음한 것.", "녹음에 대해: 십여 개월 동안 많게는 하루 테이프 3개 이상이었다. 사생활을 침해하고 직원 사이에 불신을 만든다. 부당 대우의 증거를 모으려 했다는 동기를 참작해도, 기간과 횟수를 보면 스스로 신뢰관계를 깬 것이라고 했다.", "서랍 사건: 디스켓을 찾아보지도 않고 도난신고를 해 경찰을 부르고 상사를 절도범으로 지목했다. 2심은 피해가 적다고 봤지만 대법원은 가볍게 볼 수 없다고 했다. 해고 뒤 상사·동료 15명을 고소한 일 같은 정황도 참작했다.", "주의: \"녹음하면 해고된다\"는 판결이 아니다. 여러 사유를 합쳐 본 결과이고, 녹음도 기간과 횟수가 문제였다. 2심을 깨고 돌려보낸 판결이다."], rd: 1, t: '녹음기를 든 과장',
+    bg: '과장이 승진에서 떨어지자 상사들에게 "진급시켜 주지 않으면 사장에게 투서하겠다"고 압박했고, 대기발령을 받았다. 그 뒤 회사에서 부당한 대우를 받자 증거를 남기려고 열 달 넘게 동료·상사와의 대화를 몰래 녹음했다. 많은 날은 테이프 3개 분량이었다. 디스켓이 없어지자 찾아보지도 않고 경찰을 불러 상사를 도둑으로 지목했고, 서랍을 던질 듯 위협했다.',
+    s: [['회사', '직장 질서를 무너뜨렸다. 해고.'], ['과장', '부당 대우에 맞서 증거를 모은 것이다.']], ans: 'o', out: '해고 정당',
+    why: '증거 확보라는 동기를 감안해도, 그 기간과 횟수라면 항의를 넘어 스스로 신뢰관계를 깬 것이라고 판단했다.', flip: '2심은 해고가 과하다고 봤지만 대법원이 뒤집었다.', cite: '대법원 2011. 3. 24. 선고 2010다21962'},
+  {id: 'b1', more: ["법리: 전임자가 단체협약이나 회사 승낙에 따라 하는 노조 업무는 회사의 노무관리 업무와 밀접해서 회사 업무로 본다는 기존 판례가 있었다. 이 판결은 그 법리를 전임자가 아닌 간부에게도 넓혔다.", "법원이 본 사실: 단체협약이 대의원대회와 상무집행위원회를 근무시간으로 인정한다. 지부장이 참석자 명단을 보내 공가를 요청했고 회사가 유급공가로 처리하고 회의장도 내줬다. 안건은 단체교섭 관련 보고와 교섭위원 선출이라 통상적인 조합활동이다.", "제외되는 세 가지: 상급·연합단체와 관련된 활동, 불법적인 조합활동, 쟁의 단계에 들어간 뒤의 활동.", "우리에게 주는 시사점: 회의 전에 명단 통보와 공가 처리처럼 \"회사가 승낙했다\"는 근거가 남아 있었던 것이 결정적이었다.", "2심은 전임자가 아니라는 이유로 인정하지 않았고, 대법원이 깨고 돌려보냈다."], rd: 2, t: '대의원대회에 간 노조 간부',
+    bg: '공장 생산직이면서 노조 지부 상무집행위원을 맡은 직원이다. 전임자는 아니다. 단체협약은 대의원대회와 상무집행위원회를 근무시간으로 인정한다. 지부장이 회사에 참석자 명단을 보내 공가를 요청했고, 회사는 유급공가로 처리하고 공장 복지동 대회의실을 내주었다. 회의 안건은 단체교섭 관련 보고와 교섭위원 선출이었다. 이 직원은 회의 자료를 가지러 계단을 내려가다 발을 헛디뎌 무릎 십자인대가 파열됐다.',
+    s: [['근로복지공단', '노조 회의는 회사 업무가 아니다. 더구나 전임자도 아니다.'], ['직원', '회사가 승인한 공가 중에 회사 시설에서 다쳤다.']], ans: 'o', out: '산재 인정',
+    why: '회사의 승낙을 받아 하는 통상적인 조합활동은 회사의 노무관리 업무와 밀접해 회사 업무로 볼 수 있고, 이 법리는 전임자가 아닌 간부에게도 적용된다고 했다. 다만 상급단체 관련 활동, 불법적인 조합활동, 쟁의 단계에 들어간 뒤의 활동은 제외된다.', flip: '2심은 인정하지 않았지만 대법원이 뒤집었다.', cite: '대법원 2014. 5. 29. 선고 2014두35232',
+    note: '조합활동이 모두 산재로 인정되는 것은 아니다. 상급단체 관련 활동, 불법적인 조합활동, 쟁의 단계에 들어간 뒤의 활동은 판결이 제외한다고 밝혔다. 다음 문제(점심시간 축구)와 짝이다.'},
+  {id: 'b2', more: ["법리: 휴게시간은 근로자가 자유롭게 쓰는 시간이라 원칙적으로 회사의 지배·관리 밖이다.", "예외로 산재가 되는 경우: 본래 업무나 그 준비·정리 행위, 생리적이거나 꼭 필요한 행위, 회사가 지시·주최한 행사, 취업규칙·단체협약·관행에 따라 열리는 행사에 참가한 경우, 또는 시설 하자로 다친 경우.", "법원이 본 사실: 대의원끼리의 친선경기였다. 회사나 회사가 지원하는 동호회가 주최한 공식 행사가 아니었고 참가가 강제되지도 않았다. 축구장 시설에 하자도 없었다.", "앞 문제와 갈린 지점: 대의원대회는 단체협약상 근무시간이고 회사가 승낙한 활동이었다. 축구는 쉬는 시간의 자유 활동이었다. \"노조 활동이냐\"가 아니라 \"회사의 지배·관리 아래였냐\"가 기준이다.", "1996년 판결이라 오래됐다는 점은 알고 쓴다."], rd: 2, t: '점심시간 대의원 축구',
+    bg: '중공업 회사의 기능직 직원이 점심시간(12:30~13:30)에 사내 축구장에서 노조 대의원끼리 친선 축구를 했다. 날아오는 공을 잡으려고 뛰어올랐다가 착지하면서 허리가 젖혀져 추간판탈출증을 입었다.',
+    s: [['직원', '회사 안에서, 회사 축구장에서 다쳤다.'], ['근로복지공단', '쉬는 시간에 자유롭게 한 운동이다.']], ans: 'x', out: '산재 불인정',
+    why: '휴게시간은 근로자가 자유롭게 쓰는 시간이라 원칙적으로 회사의 지배·관리 아래 있지 않다. 이 경기는 회사나 회사가 지원하는 동호회가 주최한 공식 행사가 아니었고, 참가가 강제되지 않았으며, 축구장 시설에도 하자가 없었다.', flip: '', cite: '대법원 1996. 8. 23. 선고 95누14633',
+    note: '1996년 판결이다. 결론은 분명하지만 오래된 사건이라는 점을 알고 사용한다.'},
+  {id: 'b3', more: ["법리: 회사 밖 행사나 모임에서 다친 경우, 주최자·목적·내용·참가 인원·강제성·운영 방법·비용 부담을 보고 전체 과정이 회사의 지배·관리 아래였는지, 그리고 순리적인 경로를 벗어나지 않았는지를 따진다.", "회식 과음이 원인인 사고: 업무와 인과관계가 있으면 산재다. 회사가 말렸는데도 혼자 과음했는지, 회식에 통상 따르는 위험인지, 비정상적인 경로로 난 사고인지를 본다.", "법원이 본 사실: 품평회는 본사 임원이 오는 중요한 행사였고 본인이 안전관리를 총괄하며 두 달을 준비했다. 1차 회식은 현장 직원 23명 전원, 2차는 공사부장·과장을 포함해 9명이었고 비용은 모두 법인카드였다. 회사가 대중교통을 권고했고 평소 다니던 길로 귀가하던 중이었다.", "표현 주의: 대법원은 \"업무상 재해로 볼 여지가 있다\"며 2심을 깨고 돌려보냈다. 돌려보낸 뒤의 최종 결과는 확인하지 않았다."], rd: 2, t: '회식 뒤 귀갓길 교통사고',
+    bg: '건설회사 아파트 공사현장의 안전관리팀장이다. 본사 임원들이 오는 품평회를 두 달간 준비했고 안전관리를 총괄했다. 행사 당일 오전에 품평회를 마친 뒤 저녁에 회사 문화행사(볼링), 1차 회식(현장 직원 23명 전원), 2차 노래방(9명)이 이어졌다. 비용은 모두 법인카드로 결제했다. 회사는 행사 날에는 대중교통을 이용하라고 권고해 왔다. 팀장은 밤 11시쯤 평소처럼 전철을 타고 내려 버스정류장으로 가다가 왕복 11차선 도로의 횡단보도에서 차에 치여 숨졌다.',
+    s: [['근로복지공단', '회식이 끝난 뒤 퇴근길에 난 개인 사고다.'], ['유족', '회사 행사와 회사가 마련한 회식의 연장이다.']], ans: 'o', out: '산재 인정',
+    why: '자신이 안전을 총괄한 회사의 중요 행사를 마치고, 같은 날 회사가 마련한 회식에서 술을 마신 뒤 퇴근하다 난 사고이므로 회사의 지배·관리 아래 발생한 재해로 볼 수 있다고 했다.', flip: '2심은 인정하지 않았지만 대법원이 뒤집었다.', cite: '대법원 2020. 3. 26. 선고 2018두35391', note: '다음 문제(노래방 창문 추락)와 짝이다.'},
+  {id: 'b4', more: ["법리는 앞 문제와 같다. 실제로 앞 문제의 2020년 판결이 이 판결을 인용한다.", "법원이 본 사실: 팀 책임자인 실장은 술잔을 돌리거나 술을 권하지 않았고 본인은 맥주 한 잔 정도만 마셨다. 다친 직원은 스스로 다른 사람들보다 훨씬 많이 마셨다. 창문을 화장실 문으로 착각해 밖으로 떨어진 것은 회식에 통상 따르는 위험으로 보기 어렵다.", "앞 문제와 갈린 지점: 둘 다 회사가 연 회식이다. 갈린 것은 첫째 과음이 강요 없이 자발적이었는지, 둘째 사고가 회식에 통상 따르는 위험이었는지(귀갓길 교통사고와 창문 추락의 차이)다.", "2심은 산재로 봤고 대법원이 깨고 돌려보냈다."], rd: 2, t: '노래방 창문 추락',
+    bg: '상담원이 팀 회식에 참석했다. 1차는 식당에서 30명이, 2차는 옆 건물 4층 노래방에서 12명이 함께했다. 이 직원은 1차에서 이미 만취했다. 노래방에서 화장실을 찾다가 비상구 문을 열고 들어갔고, 그 안쪽의 큰 창문을 화장실 문으로 착각해 발판을 밟고 올라가 창을 열고 나갔다가 건물 밖으로 떨어져 골반 등이 골절됐다. 팀 책임자인 실장은 술잔을 돌리거나 술을 권하지 않았고 본인은 맥주 한 잔 정도만 마셨다. 직원이 돌아오지 않자 다른 직원에게 찾아보라고도 했다.',
+    s: [['직원', '회사가 주최한 회식 자리에서 일어난 사고다.'], ['근로복지공단', '스스로 과음해서 난 사고다.']], ans: 'x', out: '산재 불인정',
+    why: '회사 주최 회식이더라도 강요 없이 스스로 다른 사람들보다 훨씬 많이 마셨고, 창문 밖으로 떨어지는 사고는 회식에 통상 따르는 위험으로 보기 어렵다고 했다.', flip: '2심은 산재로 봤지만 대법원이 뒤집었다.', cite: '대법원 2015. 11. 12. 선고 2013두25276'},
+  {id: 'b5', more: ["법리 1: 남의 폭력으로 다친 경우, 사적인 관계에서 비롯됐거나 본인이 직무 한도를 넘어 상대를 도발했다면 산재가 아니다. 직장 안의 인간관계나 직무에 내재한 위험이 현실화된 것이면 산재다.", "법원이 본 사실: 다툼의 원인이 회사가 준 야식비를 어떻게 쓰느냐는 업무 처리 방식이었다. 후배의 \"갈취\" 발언이 먼저 나온 공격적이고 모욕적인 말이었다. 회사 안에서 야간근무 중에 벌어졌고 둘 사이에 사적인 원한은 없었다.", "법리 2: 산재보험법이 \"근로자의 범죄행위가 원인인 경우\"를 산재에서 빼는 것은 그 행위가 사망의 직접 원인일 때만이다. 간접적이거나 부수적인 원인까지 포함하지 않는다.", "2심은 먼저 때렸고 사적인 화풀이라며 인정하지 않았다. 다만 평소 심장질환이 있던 사람이 다툼의 충격으로 숨졌다는 점은 2심도 인정했다. 대법원이 깨고 돌려보냈다."], rd: 2, t: '야식비 다툼',
+    bg: '공장 생산팀의 반장과, 같은 조에서 총무를 맡은 후배가 야간근무 중이었다. 회사가 준 야식비를 어떻게 쓸지를 두고 의견이 갈렸다. 반장은 관행대로 전부 단체 회식비로 쓰자고 했고, 후배는 회식에 빠지는 사람에게는 나눠 줘야 한다고 했다. 후배가 "나눠 주지 않으면 갈취나 마찬가지"라고 하자 반장이 격분해 먼저 얼굴을 때렸고 몸싸움이 벌어졌다. 동료들이 말렸지만 반장은 대걸레 막대기를 들고 다시 덤볐다. 그러다 갑자기 기력을 잃고 쓰러져 두 시간쯤 뒤 급성 심장사로 숨졌다. 평소 심장질환이 있었다.',
+    s: [['근로복지공단', '먼저 때린 쪽이고 사적인 화풀이다. 본인의 범죄행위가 원인이다.'], ['유족', '업무 문제로 근무 중에 벌어진 다툼이다.']], ans: 'o', out: '산재 인정',
+    why: '다툼의 원인이 야식비 사용이라는 업무 처리 방식이었고, 근무 중 회사 안에서 일어났으며, 둘 사이에 사적인 원한도 없었다. 후배의 발언도 업무상 의견을 범죄에 빗댄 모욕적인 말이었다. 그래서 직장 내 인간관계에 내재한 위험이 현실화된 것으로 봤다. 범죄행위를 이유로 산재에서 제외하는 것은 그 행위가 사망의 직접 원인일 때에 한한다고도 했다.', flip: '2심은 인정하지 않았지만 대법원이 뒤집었다.', cite: '대법원 2017. 4. 27. 선고 2016두55919'}
+];
+function oxItem(id){ return OX_ITEMS.find(x => x.id === id); }
+function oxSet(mode){ return OX_ITEMS.filter(x => mode === 'r1' ? x.rd === 1 : mode === 'r2' ? x.rd === 2 : true).map(x => x.id); }
+function oxLabel(it, v){ const r = OX_ROUNDS[it.rd]; return v === 'o' ? 'O · ' + r.o : v === 'x' ? 'X · ' + r.x : '안 고름'; }
+function oxPick(a, id){ const v = (a || {})[id]; return v === 'o' || v === 'x' ? v : ''; }
+// 맞힌 문제 하나당 1점
+function judgeOx(teamIds, play, ids){
+  const out = {};
+  teamIds.forEach(t => { const src = (play || {})['t' + t] || {}, a = {}; let pts = 0, n = 0;
+    ids.forEach(id => { const v = oxPick(src, id); if (v){ a[id] = v; n++; if (v === oxItem(id).ans) pts++; } });
+    out[t] = {a, n, pts}; });
+  return out;
+}
+function oxBase(v, t){ return Number(((v || {}).base || {})[t]) || 0; }   // 앞 단계에서 딴 점수
+function oxScoreUpTo(res, ids, k){ let s = 0; for (let i = 0; i < k; i++) if (oxPick((res || {}).a, ids[i]) === oxItem(ids[i]).ans) s++; return s; }
+function oxCaseHtml(it, opt){
+  opt = opt || {};
+  return `<div style="font-weight:900;font-size:${opt.big ? '1.5em' : '1.15em'}">${esc(it.t)}</div>
+    <div style="margin-top:.5em;line-height:1.6">${esc(it.bg)}</div>
+    <div style="margin-top:.6em">${it.s.map(x => `<div style="margin-top:.25em"><b>${esc(x[0])}</b>: ${esc(x[1])}</div>`).join('')}</div>`;
+}
+// 공개 화면: 정답·이유·팀별 O/X
+function oxRevealHtml(v, k, cfg, myT, opt){
+  opt = opt || {};
+  const ids = asList(v.ids), it = oxItem(ids[k]), res = v.res || {}, teams = Object.keys(res).map(Number).sort((a, b) => a - b);
+  const mine = myT ? oxPick((res[myT] || {}).a, it.id) : '';
+  return `<div class="card center"><div class="muted">${it.rd}단계 · ${k + 1} / ${ids.length} · ${esc(it.t)}</div>
+      <div style="font-size:${opt.big ? '2.6em' : '34px'};font-weight:900;color:var(--accent);margin:.15em 0">${it.ans === 'o' ? 'O' : 'X'} <span style="font-size:.55em">${esc(it.out)}</span></div>
+      ${myT ? `<div style="font-weight:900">${mine ? (mine === it.ans ? '⭕ 우리 팀 정답!' : '❌ 우리 팀은 ' + esc(oxLabel(it, mine))) : '우리 팀은 안 골랐어요'}</div>` : ''}</div>
+    <div class="card"><div style="line-height:1.6">${esc(it.why)}</div>${it.flip ? `<div style="margin-top:.5em;font-weight:700">${esc(it.flip)}</div>` : ''}<div class="muted" style="margin-top:.5em">${esc(it.cite)}</div></div>
+    <div class="card">${teams.map(t => { const a = oxPick(res[t].a, it.id); return `<div class="row"><span class="dot" style="background:${teamColor(t)}"></span><span style="flex:1;font-weight:700">${esc(teamName(cfg, t))}</span>
+      <span class="muted">${a ? (a === 'o' ? 'O' : 'X') : '안 고름'}</span><span style="width:2em;text-align:center">${a ? (a === it.ans ? '⭕' : '❌') : '➖'}</span><b style="width:3.2em;text-align:right">${oxBase(v, t) + oxScoreUpTo(res[t], ids, k + 1)}점</b></div>`; }).join('')}</div>`;
+}
+
+// ───────── 카드 교환: 조마다 5종 카드를 나눠 주고, 1장 ↔ 1장 교환으로 종류별 S장씩(S세트) 모으기
+// 전체 카드는 모든 조가 딱 S세트씩 만들 수 있는 만큼만 있음. 조마다 아예 없는 종류가 있어서 혼자서는 못 끝냄
+const CARD_TYPES = [
+  {n: '임금', e: '💰', c: '#C8452A'}, {n: '복지', e: '🎁', c: '#6D4AB8'}, {n: '안전', e: '⛑️', c: '#A86A12'},
+  {n: '고용', e: '🤝', c: '#1F8A70'}, {n: '교육', e: '📚', c: '#1A6BB8'}
+];
+const CARD_K = CARD_TYPES.length;
+// 한 조가 받는 카드 모양 (합 = 5 × S). 마지막 0 = 아예 없는 종류
+const CARD_PATTERNS = {
+  2: [[4, 3, 2, 1, 0], [4, 4, 1, 1, 0], [3, 3, 2, 2, 0], [5, 2, 2, 1, 0], [4, 2, 2, 2, 0]],
+  3: [[6, 4, 3, 2, 0], [5, 5, 3, 2, 0], [6, 5, 2, 2, 0], [5, 4, 4, 2, 0], [4, 4, 4, 3, 0]]
+};
+function cardHand(v){ const a = []; for (let j = 0; j < CARD_K; j++) a.push(Number((v || {})[j]) || 0); return a; }
+function cardDoneHand(h, S){ return cardHand(h).every(x => x >= S); }
+function cardSets(h, S){ return Math.min(S, Math.min(...cardHand(h))); }
+function cardMissing(h, S){ return cardHand(h).reduce((s, x) => s + Math.max(0, S - x), 0); }
+const cardKey = t => 't' + t;   // 조 번호를 그대로 키로 쓰면 데이터베이스가 배열로 바꿔 버려서 글자를 붙임
+function mmss(ms){ const s = Math.max(0, Math.ceil(ms / 1000)); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); }
+function cardName(j){ const c = CARD_TYPES[j]; return c ? c.e + ' ' + c.n : ''; }
+
+// teams: 조 번호 배열 · S: 세트 수(2 또는 3) → {조: [종류별 장수]}
+function cardDeal(teams, S, rnd){
+  rnd = rnd || Math.random;
+  const T = teams.length, need = T * S, pats = CARD_PATTERNS[S] || CARD_PATTERNS[2];
+  const pick = a => a[Math.floor(rnd() * a.length)];
+  for (let tries = 0; tries < 400; tries++){
+    const perm = [0, 1, 2, 3, 4];
+    for (let i = perm.length - 1; i > 0; i--){ const k = Math.floor(rnd() * (i + 1)); [perm[i], perm[k]] = [perm[k], perm[i]]; }
+    const off = Math.floor(rnd() * CARD_K);
+    const H = teams.map((t, i) => { const p = pick(pats), h = [0, 0, 0, 0, 0]; for (let j = 0; j < CARD_K; j++) h[perm[(j + i + off) % CARD_K]] = p[j]; return h; });
+    // 종류별 합계를 T × S로 맞춤: 한 조 안에서 넘치는 종류 1장을 모자라는 종류 1장으로 바꿈 (조별 장수는 그대로)
+    let ok = true;
+    for (let guard = 0; guard < 300; guard++){
+      const tot = [0, 1, 2, 3, 4].map(j => H.reduce((s, h) => s + h[j], 0));
+      const over = tot.map((x, j) => x > need ? j : -1).filter(j => j >= 0), under = tot.map((x, j) => x < need ? j : -1).filter(j => j >= 0);
+      if (!over.length) break;
+      const o = pick(over), u = pick(under);
+      // 고를 조: o를 넉넉히(S 넘게) 가진 조 우선, 바꾼 뒤에도 아예 없는 종류가 남아 있어야 함
+      const cand = H.map((h, i) => i).filter(i => H[i][o] > 0 && (H[i][u] > 0 || H[i].filter(x => x === 0).length > 1));
+      if (!cand.length){ ok = false; break; }
+      const best = cand.filter(i => H[i][o] > S), pool = best.length ? best : cand;
+      const i = pick(pool); H[i][o]--; H[i][u]++;
+    }
+    if (!ok) continue;
+    const tot = [0, 1, 2, 3, 4].map(j => H.reduce((s, h) => s + h[j], 0));
+    if (tot.some(x => x !== need)) continue;
+    if (H.some(h => !h.includes(0) || h.every(x => x >= S))) continue;
+    const out = {}; teams.forEach((t, i) => out[cardKey(t)] = H[i]); return out;
+  }
+  // 거의 안 일어나지만, 맞추지 못하면 단순 회전 배치
+  const out = {}; teams.forEach((t, i) => { const h = [0, 0, 0, 0, 0]; for (let j = 0; j < CARD_K; j++) h[(j + i) % CARD_K] = pats[0][j]; out[cardKey(t)] = h; }); return out;
+}
+
+function cardOffers(d){ const o = (d && d.offers) || {}; return Object.keys(o).map(id => Object.assign({id}, o[id])).sort((a, b) => (Number(a.at) || 0) - (Number(b.at) || 0)); }
+// 교환 수락: 카드 노드 전체를 받아 바꾼 값을 돌려줌 (트랜잭션 안에서 씀). 못 하면 이유를 달아 돌려줌
+function cardAccept(d, id, by, tnow){
+  if (!d) return d;
+  const o = d.offers && d.offers[id]; if (!o || o.st !== 'open') return;   // 이미 처리됨 → 그만둠
+  const S = Number(d.S) || 2, H = d.hands || {}, done = d.done || {};
+  const A = cardHand(H[cardKey(o.f)]), B = cardHand(H[cardKey(o.to)]);
+  if (done[cardKey(o.f)] || done[cardKey(o.to)]){ o.st = 'void'; return d; }
+  if (A[o.g] < 1 || B[o.w] < 1){ o.st = 'fail'; o.why = A[o.g] < 1 ? 'f' : 'to'; o.end = tnow; return d; }
+  A[o.g]--; B[o.g]++; B[o.w]--; A[o.w]++;
+  H[cardKey(o.f)] = A; H[cardKey(o.to)] = B; d.hands = H;
+  o.st = 'done'; o.ok = by || ''; o.end = tnow;
+  d.n = (Number(d.n) || 0) + 1;
+  const base = Object.keys(done).filter(x => done[x]).length + 1;   // 한 번의 교환으로 두 조가 같이 끝나면 공동 순번
+  [o.f, o.to].forEach(t => {
+    const k = cardKey(t);
+    if (!done[k] && cardDoneHand(H[k], S)){
+      done[k] = {o: base, at: tnow};
+      Object.keys(d.offers).forEach(id => { const x = d.offers[id]; if (x.st === 'open' && (Number(x.f) === Number(t) || Number(x.to) === Number(t))) x.st = 'void'; });
+    }
+  });
+  d.done = done;
+  return d;
+}
+// 순위: 먼저 완성한 순서 → 완성한 세트 수 → 모자란 카드 수(적을수록 위)
+function cardRank(d, teams){
+  const S = Number((d || {}).S) || 2, H = (d || {}).hands || {}, done = (d || {}).done || {}, offs = cardOffers(d).filter(o => o.st === 'done');
+  const rows = teams.map(t => {
+    const mine = offs.filter(o => Number(o.f) === t || Number(o.to) === t);
+    const partners = new Set(mine.map(o => Number(o.f) === t ? Number(o.to) : Number(o.f)));
+    const k = cardKey(t), dn = done[k] ? Number(done[k].o) || 0 : 0;
+    return {team: t, done: dn, at: done[k] ? Number(done[k].at) || 0 : 0, sets: cardSets(H[k], S), missing: cardMissing(H[k], S), trades: mine.length, partners: partners.size};
+  });
+  const key = r => [r.done ? 0 : 1, r.done || 0, -r.sets, r.missing];
+  rows.sort((a, b) => { const x = key(a), y = key(b); for (let i = 0; i < x.length; i++) if (x[i] !== y[i]) return x[i] - y[i]; return a.team - b.team; });
+  let rank = 0, prev = '';
+  rows.forEach((r, i) => { const k = key(r).join(','); if (k !== prev){ rank = i + 1; prev = k; } r.rank = rank; });
+  return rows;
+}
+function cardRowText(r, S){ return r.done ? r.done + '번째 완성' : r.sets + ' / ' + S + '세트 · ' + r.missing + '장 모자람'; }
+// 결과 표 (참가자 · 사회자 · 큰 화면 공용). u = 글자 단위 'px' 또는 'vh', k = 배율
+function cardResultHtml(res, cfg, k, u, myT){
+  const S = Number(res.S) || 2, f = x => (x * k) + u;
+  return asList(res.rows).map(r => `<div style="display:flex;align-items:center;gap:${f(.6)};padding:${f(.45)} 0;border-bottom:1px solid var(--line)${Number(myT) === r.team ? ';box-shadow:inset 4px 0 0 var(--accent);padding-left:' + f(.5) : ''}">
+      <span style="flex:none;width:${f(1.6)};font-weight:900;font-size:${f(1.2)};color:var(--gold)">${r.rank}</span>
+      <span style="flex:none;width:${f(.6)};height:${f(.6)};border-radius:50%;background:${teamColor(r.team)}"></span>
+      <span style="flex:1;min-width:0;font-weight:900;font-size:${f(1)};white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(teamName(cfg, r.team))}</span>
+      <span style="flex:none;text-align:right;font-size:${f(.85)}"><b>${r.done ? '🏁 ' : ''}${esc(cardRowText(r, S))}</b><br><span style="opacity:.65">교환 ${r.trades}번 · ${r.partners}개 조와</span></span></div>`).join('');
+}
+
+const R = p => ref(db, ROOT + '/' + p);
+const $ = id => document.getElementById(id);
+let players = {}, cfg = {}, scores = {}, ST = {game:'lobby'}, offset = 0, play = {}, playKey = '', playUnsub = null, stageKey = '';
+const now = () => Date.now() + offset;
+
+$('foot').textContent = '참여 주소 ' + location.href.replace(/^https?:\/\//, '').replace(/[^/]*([?#].*)?$/, '') ;
+
+onValue(ref(db, '.info/serverTimeOffset'), s => { offset = s.val() || 0; });
+onValue(R('players'), s => { players = s.val() || {}; side(); stageKey = ''; });
+onValue(R('config'), s => { cfg = s.val() || {}; side(); stageKey = ''; });
+onValue(R('scores'), s => { scores = s.val() || {}; side(); stageKey = ''; });
+let ROOMD = {}, pkView = null;
+let RAW = {game:'lobby'};
+function effState(){ return (!EDU && (RAW.game || 'lobby') === 'lobby' && !RAW.noRoom && !PK.done(ROOMD, now(), 15000)) ? {game:'room', phase:'live', round:'auto'} : RAW; }
+function syncState(){ const n = effState(); if (JSON.stringify(n) === JSON.stringify(ST)) return; ST = n; stageKey = ''; }
+onValue(R('room'), s => { ROOMD = s.val() || {}; syncState(); });
+onValue(R('state'), s => {
+  RAW = normState(s.val()); ST = effState();
+  const key = (PLAY_GAMES.includes(ST.game) && ST.round) ? ST.game + '/' + ST.round : '';
+  if (key !== playKey){
+    if (playUnsub){ playUnsub(); playUnsub = null; }
+    playKey = key; play = {};
+    if (key) playUnsub = onValue(R('play/' + key), s2 => { play = s2.val() || {}; });
+  }
+  stageKey = '';
+});
+
+function activeBoardTeams(){ return teamList(cfg).filter(t => teamMembers(players, t).length); }
+function side(){
+  $('count').textContent = '접속 ' + Object.keys(players).length + '명';
+  $('teamsT').textContent = TEAM_WORD + ' 순위';
+  const ts = teamList(cfg).map(t => ({t, s: Number((scores.team||{})[t])||0})).sort((x,y) => y.s - x.s);
+  $('teams').innerHTML = ts.map((x,i) => `<div class="row"><span class="num">${i+1}</span><span class="dot" style="background:${teamColor(x.t)}"></span>
+    <span style="flex:1;font-weight:700">${esc(teamName(cfg,x.t))}</span><b style="font-size:3.4vh;color:${teamColor(x.t)}">${x.s}</b></div>`).join('');
+  const ps = Object.keys(players).map(pid => ({pid, s: Number((scores.player||{})[pid])||0})).filter(x => x.s > 0).sort((x,y) => y.s - x.s).slice(0, 6);
+  if (ST.game === 'end'){   // 최종 발표 중에는 옆 순위표가 먼저 알려 주지 않게 가림
+    const N = endTeams(cfg, players, scores).length, step = Number((ST.ev || {}).step) || 0;
+    if (step < N) $('teams').innerHTML = '<div class="sub">발표가 끝나면 보여요</div>';
+    if (step <= N){ $('mvp').innerHTML = '<div class="sub">발표가 끝나면 보여요</div>'; return; }
+  }
+  $('mvp').innerHTML = ps.map((x,i) => `<div class="row"><span class="num">${i+1}</span><span style="flex:1">${esc(nm(players[x.pid].name))}</span><b>${x.s}점</b></div>`).join('') || '<div class="sub">아직 없음</div>';
+  const mvpEl = $('mvp'), mvpCard = mvpEl.parentElement;   // 칸보다 길면 아래 순위부터 덜어 냄 (4:3 화면)
+  while (mvpCard.scrollHeight > mvpCard.clientHeight + 1 && mvpEl.children.length > 1) mvpEl.lastElementChild.remove();
+}
+
+function build(){
+  const g = ST.game || 'lobby', ph = ST.phase;
+  const played = Object.values(scores.team || {}).some(v => Number(v)) || Object.values(scores.player || {}).some(v => Number(v));
+  $('title').textContent = g === 'lobby' ? (played ? '다음 게임 준비 중' : '곧 시작해요') : (GAME_TITLES[g] || '게임');
+  if (g === 'end'){
+    const ts = endTeams(cfg, players, scores), N = ts.length, step = Math.max(0, Math.min(N + 1, Number((ST.ev || {}).step) || 0)), shown = endShown(ts, step), newest = step >= 1 && step <= N ? N - step : -1;
+    $('title').textContent = step === 0 ? '게임이 모두 끝났어요' : (step > N ? '오늘의 MVP' : '최종 순위 발표');
+    endFx(step, N);
+    if (step === 0) return `<div style="font-size:7vh;font-weight:900;text-align:center">수고하셨습니다!</div><div class="sub" style="font-size:3.4vh;text-align:center">잠시 후 최종 순위를 발표합니다</div>`;
+    const mv = endMvp(players, scores).filter(x => x.rank <= 3);
+    // 글자 크기는 화면 높이와 칸 너비 중 작은 쪽에 맞춤 (cqw = 칸 너비의 1%). 이름은 한 줄로 고정하고 넘치면 말줄임
+    const one = 'white-space:nowrap;overflow:hidden;text-overflow:ellipsis';
+    return `<div style="display:flex;gap:2.4vh;width:100%;align-items:flex-start;justify-content:center"><div style="display:flex;flex-direction:column;gap:1.1vh;flex:1;min-width:0;max-width:96vh;container-type:inline-size">${ts.map((x, i) => { const w1 = x.rank === 1; return shown[i]
+      ? `<div class="card" style="display:flex;align-items:center;gap:2cqw;border:${i === newest ? '.6vh' : '2px'} solid ${teamColor(x.t)};padding:${w1 ? '1.6vh' : '.9vh'} 3cqw;${i === newest ? 'transform:scale(1.02)' : ''}">
+          <span style="flex:none;font-size:${w1 ? 'min(7vh,9cqw)' : 'min(4.6vh,7cqw)'};line-height:1.1;font-weight:900;color:${teamColor(x.t)};width:min(8vh,11cqw)">${w1 ? '🏆' : x.rank}</span>
+          <div style="flex:1;min-width:0"><div style="font-size:${w1 ? 'min(5vh,6cqw)' : 'min(3.4vh,5cqw)'};font-weight:900;color:${teamColor(x.t)};${one}">${esc(teamName(cfg, x.t))}</div><div class="sub" style="font-size:min(2vh,2.9cqw);${one}">${teamMembers(players, x.t).map(p => esc(fullName(players, p))).join(' · ')}</div></div>
+          <span style="flex:none;font-size:${w1 ? 'min(7vh,9cqw)' : 'min(5vh,7cqw)'};line-height:1.1;font-weight:900;color:${teamColor(x.t)}">${x.s}<span style="font-size:min(2.2vh,3cqw)"> 점</span></span></div>`
+      : `<div class="card" style="display:flex;align-items:center;gap:2cqw;padding:.9vh 3cqw;opacity:.55"><span style="flex:none;font-size:min(4.6vh,7cqw);font-weight:900;width:min(8vh,11cqw)" class="sub">?</span><div style="flex:1;min-width:0;font-size:min(3vh,5cqw);font-weight:900;${one}" class="sub">과연 어느 팀?</div><span class="sub" style="flex:none;font-size:min(4vh,6cqw);font-weight:900">?</span></div>`; }).join('')}</div>
+      ${step > N ? `<div class="card" style="flex:none;width:min(44vh,40%);border:.5vh solid var(--gold);container-type:inline-size"><div style="font-size:min(3vh,8cqw);font-weight:900;color:var(--gold)">개인 MVP</div>${mv.length ? mv.map(x => `<div style="display:flex;align-items:baseline;gap:3cqw;padding:1.2vh 0"><span style="flex:none;font-size:${x.rank === 1 ? 'min(5vh,11cqw)' : 'min(3.4vh,8cqw)'};font-weight:900;width:13cqw">${x.rank === 1 ? '⭐' : x.rank}</span><span style="flex:1;min-width:0;font-size:${x.rank === 1 ? 'min(4.4vh,9cqw)' : 'min(3vh,7.5cqw)'};font-weight:900;${one}">${esc(fullName(players, x.pid))}</span><span style="flex:none;font-size:min(3vh,7.5cqw);font-weight:900">${x.s}점</span></div>`).join('') : '<div class="sub">개인 점수가 없어요</div>'}</div>` : ''}</div>`;
+  }
+  if (g === 'lobby' && played){
+    const ts = teamList(cfg).map(t => ({t, s: Number((scores.team || {})[t]) || 0})).sort((x, y) => y.s - x.s);
+    let rank = 0, prev = null; ts.forEach((x, i) => { if (prev === null || x.s !== prev){ rank = i + 1; prev = x.s; } x.rank = rank; });
+    return `<div style="display:flex;flex-direction:column;gap:1.2vh;width:100%;max-width:100vh"><div class="sub" style="font-size:2.4vh;font-weight:900">지금 순위 · 사회자가 다음 게임을 고르는 중이에요</div>${ts.map(x => `<div class="card" style="display:flex;align-items:center;gap:2.4vh;border:2px solid ${teamColor(x.t)};padding:1vh 3vh">
+        <span style="font-size:5vh;font-weight:900;color:var(--sub);width:6vh">${x.rank}</span>
+        <div style="flex:1;min-width:0"><div style="font-size:3.4vh;font-weight:900;color:${teamColor(x.t)}">${esc(teamName(cfg, x.t))}</div><div class="sub" style="font-size:2vh">${teamMembers(players, x.t).map(p => esc(nm(players[p].name))).join(' · ') || '아직 없음'}</div></div>
+        <span style="font-size:5.6vh;font-weight:900;color:${teamColor(x.t)}">${x.s}<span style="font-size:2.4vh"> 점</span></span></div>`).join('')}</div>`;
+  }
+  if (g === 'room' && ph !== 'setup') return `<div style="display:flex;gap:3vh;align-items:center;justify-content:center;height:100%;width:100%"><div class="pk-cab" style="height:100%;aspect-ratio:360/614"><canvas id="pkCv"></canvas></div><div class="pk-final" id="pkRes" style="min-width:34vh;font-size:2.4vh"></div></div>`;
+  if (g === 'lobby' || ph === 'setup'){
+    const tn = teamList(cfg).length, cols = tn <= 3 ? tn : (tn === 4 ? 2 : 3);   // 5팀이면 3 + 2로 두 줄: 긴 팀 이름도 한 줄에 들어가게
+    const teams = teamList(cfg).map(t => `<div class="card" style="border:2px solid ${teamColor(t)};min-width:0;container-type:inline-size">
+      <div style="font-size:min(3.4vh,8.6cqw);font-weight:900;color:${teamColor(t)};white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(teamName(cfg,t))}</div>
+      <div class="sub" style="margin-top:1vh;font-size:min(2.6vh,6.4cqw)">${teamMembers(players,t).map(p => esc(nm(players[p].name))).join(' · ') || '아직 없음'}</div></div>`).join('');
+    return `<div style="font-size:4vh;font-weight:900">${ph === 'setup' ? esc(GAME_TITLES[g]) + ' 준비 중' : '휴대폰으로 접속해 주세요'}</div>
+      <div style="display:grid;grid-template-columns:repeat(${cols},minmax(0,1fr));gap:1.6vh 1.6vw">${teams}</div>`;
+  }
+  if (ph === 'result'){
+    $('title').textContent = (GAME_TITLES[g] || '게임') + ' 결과';
+    const r = ST.result || {};
+    if (r.kind === 'tug') return `<div class="huge" style="font-size:12vh;color:${r.winner?teamColor(r.winner):'var(--ivory)'}">${r.winner ? esc(teamName(cfg,r.winner)) + ' 승리!' : '무승부!'}</div>
+      <div class="gl" style="font-size:3vh"><span>${esc(teamName(cfg,r.a))} 평균 ${Number(r.avgA).toFixed(1)}</span><span>${esc(teamName(cfg,r.b))} 평균 ${Number(r.avgB).toFixed(1)}</span></div>`;
+    if (r.kind === 'card') return `<div style="font-size:4.4vh;font-weight:900">카드 교환 결과 <span class="sub" style="font-size:2.6vh">교환 ${Number(r.n) || 0}번</span></div><div class="card" style="width:100%;max-width:110vh;padding:2vh 3vh">${cardResultHtml(r, cfg, 3.2, 'vh')}</div>`;
+    if (r.kind === 'vote') return `<div class="card" style="width:100%;max-width:110vh;padding:3vh 4vh">${voteResultHtml(r, 3.2, 'vh')}</div>`;
+    if (r.kind === 'nunchi') return `<div style="font-size:5vh;font-weight:900">생존 ${(r.survivors||[]).length}명</div>
+      <div style="font-size:3.4vh;line-height:1.6">${(r.survivorNames||[]).map(esc).join(' · ')}</div>
+      <div class="sub">탈락: ${(r.loserNames||[]).map(esc).join(' · ') || '없음'}</div>`;
+    if (r.kind === 'mugung') return `<div class="list">${(r.rows||[]).slice(0,12).map(x => `<div class="row"><span class="num">${x.rank||'-'}</span>
+      <span style="flex:1;font-weight:700" class="${x.out?'strike':''}">${esc(nm(x.name))}</span><span class="sub">${x.out?'탈락':(x.fin?'골인':x.p)}</span></div>`).join('')}</div>`;
+    if (r.kind === 'bal'){
+      const A = r.ans || {};
+      const fit = s => `white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:min(${s}vh,${(s * .43).toFixed(2)}vw)`;
+      return `<div style="display:flex;gap:1vw;align-items:stretch;width:100%">${teamList(cfg).map(t => { const mem = teamMembers(players, t), info = balTeamInfo(mem.map(p => A[p] || '').filter(s => balCount(s)));
+        return `<div class="card" style="flex:1;min-width:0;overflow:hidden;border:2px solid ${teamColor(t)};display:flex;flex-direction:column;gap:.5vh;padding:1.6vh 1vw">
+          <div style="${fit(3.4)};font-weight:900;color:${teamColor(t)}">${esc(teamName(cfg,t))}</div><div style="${fit(2.4)};font-weight:900">${info.rate != null ? '일치율 ' + info.rate + '%' : ''}</div>
+          ${mem.map(p => `<div style="${fit(2.8)};font-weight:900">${esc(fullName(players,p))}</div>`).join('')}
+          <div class="sub" style="${fit(1.8)};margin-top:.6vh">${info.common.length ? '다 같이 고른 것 ' + info.common.length + '개' : ''}</div><div style="font-size:min(1.7vh,.9vw);line-height:1.5;max-height:11em;overflow:hidden">${balChips(info.common, 5)}</div></div>`; }).join('')}</div>`;
+    }
+    if (r.kind === 'ennea'){
+      const types = r.types || {};
+      return `<div style="display:flex;gap:1.6vw;align-items:stretch;height:100%">${teamList(cfg).map(t => { const mem = teamMembers(players, t);
+        const comp = [0,1,2].map(c => mem.filter(p => types[p] && types[p].c === c).length);
+        return `<div class="card" style="flex:1;border:2px solid ${teamColor(t)};display:flex;flex-direction:column;gap:.6vh">
+          <div style="font-size:3.6vh;font-weight:900;color:${teamColor(t)}">${esc(teamName(cfg,t))}</div><div class="sub" style="font-size:2vh">${comp.map((n,c) => CENTER_NAMES[c] + ' ' + n).join(' · ')}</div>
+          ${mem.map(p => { const x = types[p] || {}; return `<div style="font-size:2.6vh"><b>${esc(fullName(players,p))}</b> <span class="sub" style="font-size:2.2vh">${x.t ? x.t + '번 ' + ENNEA_TYPES[x.t].n : ''}</span></div>`; }).join('')}</div>`; }).join('')}</div>`;
+    }
+    if (r.kind === 'piano' || r.kind === 'bomb') return `<div>${asList(r.rows).map(x => `<div class="row" style="font-size:4vh"><span class="num">${x.rank}</span><span class="dot" style="background:${teamColor(x.team)};width:2.4vh;height:2.4vh"></span>
+      <span style="flex:1;font-weight:900">${esc(teamName(cfg,x.team))}</span><span class="sub" style="font-size:3vh">${r.kind==='piano' ? (x.fin!=null ? fmtSec2(x.fin)+'초' : x.pos+'칸') : (x.at!=null ? fmtSec2(x.at)+'초' : (x.exploded?'펑! ':'') + x.mods + '/3')}</span></div>`).join('')}</div>`;
+    if (r.kind === 'draw') return `<div class="sub">정답</div><div style="font-size:10vh;font-weight:900">${esc(r.word)}</div>
+      <div style="font-size:4vh;font-weight:900;color:${r.correct?teamColor(r.correct.team):'var(--ivory)'}">${r.correct ? esc(r.correct.name) + ' 정답! (' + esc(teamName(cfg,r.correct.team)) + ')' : '아무도 못 맞혔어요'}</div>`;
+    if (r.kind === 't10' || r.kind === 'chicken') return `<div class="list">${asList(r.rows).slice(0,12).map(x => `<div class="row"><span class="num">${x.rank||'-'}</span>
+      <span style="flex:1;font-weight:700">${esc(nm(x.name))}</span><span class="sub">${r.kind==='t10' ? (x.rank ? '오차 합계 ' + fmtSec2(x.tot) + '초' : '-') : (x.v ? x.v+'점' : '펑')}</span></div>`).join('')}</div>`;
+    if (r.kind === 'tq') return `<div style="font-size:5vh;font-weight:900">${esc(GAME_TITLES[r.game] || '')} 결과</div><div id="tqB" style="width:100%;max-width:90vh;font-size:3vh"><div class="card">${tqRankHtml(asList(r.rows), cfg, tqFmt(r.game))}</div></div>`;
+    if (r.kind === 'minor') return `<div style="font-size:5vh;font-weight:900">최후의 생존자 ${asList(r.survivors).length}명</div><div style="font-size:4vh;line-height:1.6">${asList(r.survivorNames).map(esc).join(' · ')}</div>`;
+    return '';
+  }
+  if (g === 'tug5') return `<div style="display:flex;align-items:center;gap:3vh;width:100%;height:100%"><div id="b5Svg" style="flex:1;height:66vh;min-width:0"></div><div style="width:26vh;text-align:center"><div class="sub" style="font-size:2.4vh">남은 시간</div><div class="huge" id="b5Timer" style="font-size:14vh;color:var(--gold)"></div><div id="b5Info" style="font-size:2.3vh;margin-top:2vh;line-height:1.6"></div><div class="sub" style="font-size:1.8vh;margin-top:2vh;line-height:1.5">가는 선이 출발선 · 동그라미를<br>우리 쪽으로 끌어오면 이겨요</div></div></div>`;
+  if (g === 'tug') return `<div class="huge" id="bTimer">10</div>
+    <div class="gl"><span>${esc(teamName(cfg,ST.a))}</span><span>${esc(teamName(cfg,ST.b))}</span></div>
+    <div class="gauge" style="background:${teamColor(ST.b)}"><div class="fill" id="bFill" style="width:50%;background:${teamColor(ST.a)}"></div><div class="mid"></div></div>
+    <div class="gl sub" style="font-size:3vh;font-weight:500"><span id="bA"></span><span id="bB"></span></div>`;
+  if (g === 'card') return `<div style="display:flex;gap:2.4vh;width:100%;height:100%;align-items:stretch">
+    <div style="flex:1.35;min-width:0;display:flex;flex-direction:column;gap:1.4vh">
+      <div><div id="bcT" style="font-size:11vh;font-weight:900;line-height:1;font-variant-numeric:tabular-nums">--:--</div>
+        <div style="font-size:2.8vh;font-weight:700;margin-top:1vh">${CARD_TYPES.map(c => c.e + c.n).join('  ')}</div>
+        <div class="sub" style="font-size:2.3vh;margin-top:.4vh">5종을 ${Number(((ST.cd || {}).S)) || 2}장씩 모으면 완성 · 먼저 완성한 ${TEAM_WORD}부터 순위</div></div>
+      <div id="bcTeams" class="card" style="flex:1;min-height:0;padding:1.6vh 2.4vh"></div></div>
+    <div class="card" style="flex:1;min-width:0;padding:1.6vh 2.4vh"><div class="sub" style="font-size:2.4vh;font-weight:900;margin-bottom:1vh">교환 소식</div><div id="bcFeed"></div></div></div>`;
+  if (g === 'vote') return `<div style="font-size:5vh;font-weight:900">하나만 골라 주세요</div><div class="card" style="width:100%;max-width:100vh;padding:2vh 4vh">${VOTE_OPTS.concat(['기타 (작성하기)']).map((l, i) => `<div class="row" style="font-size:3.6vh"><span class="num">${i + 1}</span><span style="flex:1;font-weight:900">${esc(l)}</span></div>`).join('')}</div><div class="huge" id="bVote" style="font-size:6vh;color:var(--gold)"></div>`;
+  if (g === 'nunchi') return `<div style="display:flex;gap:3vw;align-items:center;height:100%">
+    <div style="width:30%;text-align:center"><div class="sub">다음 숫자</div><div class="huge" id="bNext" style="color:var(--gold)">1</div><div class="sub" id="bLeft"></div></div>
+    <div class="list" id="bList" style="flex:1"></div></div>`;
+  if (g === 'mugung') return `${ST.mr ? `<div style="font-size:3vh;font-weight:900">${ST.mr} / ${MUG_ROUNDS.length}판 · 골인 ${ST.goal}번${Number(ST.mult) > 1 ? ' · <span style="color:var(--accent)">점수 ' + ST.mult + '배!</span>' : ''}</div>` : ''}<div class="huge" id="bSign" style="font-size:12vh">준비</div><div class="list" id="bList"></div>`;
+  if (g === 'bal') return `<div style="font-size:5vh;font-weight:900">각자 폰으로 둘 중 하나 고르는 중</div><div class="huge" id="bBalN" style="font-size:11vh;color:var(--gold)">0</div><div class="sub" style="text-align:center">명 완료 · 끝나면 답이 겹치는 사람끼리 팀이 돼요</div><div class="list" id="bList"></div>`;
+  if (g === 'ennea') return `<div style="font-size:5vh;font-weight:900">각자 폰으로 성향 테스트 중</div><div class="huge" id="bEnN" style="font-size:11vh;color:var(--gold)">0</div><div class="sub" style="text-align:center">명 완료 · 끝나면 사회자가 팀을 발표해요</div><div class="list" id="bList" style="font-size:2vh"></div>`;
+  if (g === 'piano' || g === 'bomb') return `<div class="huge" id="bClock" style="font-size:10vh">준비</div><div id="bTeamsLive"></div>`;
+  if (g === 'draw') return `<div style="display:flex;gap:2.4vw;height:100%;align-items:center">
+    <canvas id="bCv" style="height:56vh;width:56vh;border-radius:2vh;background:#fff;border:1px solid var(--line);flex:none"></canvas>
+    <div style="flex:1;min-width:0"><div style="font-size:3vh;font-weight:900;color:${teamColor(ST.team)}">${esc(teamName(cfg,ST.team))} 그리는 중</div>
+      <div id="bDWho" style="font-size:3.4vh;font-weight:700;margin:1vh 0"></div><div class="huge" id="bDTime" style="font-size:9vh;text-align:left"></div><div id="bDFeed" style="margin-top:2vh"></div></div></div>`;
+  if (g === 't10') return `<div style="font-size:3vh;font-weight:900">${(ST.tt || {}).n || 1} / ${(ST.tt || {}).of || 1}판 · ${t10Hide(ST.tt) / 1000}초 뒤에 숫자가 사라져요</div><div class="huge" id="bT10">0.00</div><div class="sub" style="text-align:center">딱 10초에! · 세 판 오차 합계가 가장 작은 사람이 1등</div><div class="list" id="bList"></div>`;
+  if (TQ_GAMES.includes(g) || g === 'invest' || g === 'ox') return `<div id="tqB" style="width:100%;max-width:110vh;display:flex;flex-direction:column;gap:2vh;font-size:2.6vh"></div>`;
+  if (g === 'minor') return `<div id="bMinor"></div>`;
+  if (g === 'chicken') return `<div class="sub" style="text-align:center">${(ST.ck || {}).n || 1} / ${(ST.ck || {}).of || CHICKEN_ROUNDS}판 · ${CHICKEN_RANGE} 사이 아무 때나 터져요</div>` + balloonHtml('bBal', 'bPot', 40, 'vh') + `<div id="bNow" style="text-align:center;font-size:3.4vh;font-weight:900;min-height:4.4vh"></div>` + `<div class="list" id="bList"></div>`;
+  return '';
+}
+
+// 화면 맞춤: 내용이 칸보다 길면 큰 화면에서는 스크롤할 수 없으니, 줄이거나 두 단으로 나눠서 한 화면에 다 보이게 함
+let fitKey = '';
+function fitSig(st, tq){ return st.clientWidth + 'x' + st.clientHeight + '|' + st.innerHTML.replace(/[0-9]/g, '').length + '|' + (tq ? (tq.dataset.h || '').replace(/[0-9]/g, '').slice(0, 6000) : ''); }
+function fitStage(){
+  const st = $('stage'); if (!st) return;
+  if (st.querySelector('canvas')){   // 방 뽑기: 판은 그대로 두고, 옆 방 목록이 칸보다 길면 목록만 줄임 (폰 가로처럼 낮은 화면)
+    const pr = $('pkRes'); if (!pr) return;
+    const cs = getComputedStyle(st), room = st.clientHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom);
+    let z = 1; pr.style.zoom = '';
+    while (pr.getBoundingClientRect().height > room + 1 && z > .4){ z = Math.round((z - .05) * 100) / 100; pr.style.zoom = z; }
+    return;
+  }
+  const tq = $('tqB'), body = st.parentElement;
+  if (fitSig(st, tq) === fitKey) return;
+  const kids = el => [...el.children], zoom = (el, z) => kids(el).forEach(c => c.style.zoom = z === 1 ? '' : z);
+  zoom(st, 1); body.classList.remove('wide');
+  if (tq){
+    const over = () => tq.scrollHeight > tq.clientHeight + 2 || tq.scrollWidth > tq.clientWidth + 2;
+    const shrink = min => { let z = 1; zoom(tq, 1); while (over() && z > min + .001){ z = Math.round((z - .04) * 100) / 100; zoom(tq, z); } return !over(); };
+    tq.classList.remove('two'); zoom(tq, 1);
+    // 한 단(조금 줄임) → 두 단 → 옆 순위표를 접고 두 단 → 그래도 안 되면 맞을 때까지 줄임
+    if (over() && !shrink(.8)){ tq.classList.add('two'); if (!shrink(.8)){ body.classList.add('wide'); shrink(.5); } }
+  }
+  const over2 = () => st.scrollHeight > st.clientHeight + 2 || st.scrollWidth > st.clientWidth + 2;
+  let z = 1; while (over2() && z > .5){ z = Math.round((z - .04) * 100) / 100; zoom(st, z); }
+  fitKey = fitSig(st, tq);
+}
+function tick(){
+  syncState();
+  if (!stageKey){ stageKey = '1'; $('stage').innerHTML = build(); side(); if ($('pkCv')) pkView = PK.mount($('pkCv'), {}); }
+  if (ST.game === 'room' && pkView && $('pkCv')){ pkView.set(ROOMD, now()); const fly = pkView.flyNames(); const shown = Object.assign({}, ROOMD, {rooms: Object.fromEntries(PK.rooms(ROOMD).map((r, i) => ['r' + i, r.filter(n => !fly.includes(n))]))}); const html = '<h2>방 배정</h2>' + PK.resultRows(shown, ''); if ($('pkRes').dataset.h !== html){ $('pkRes').dataset.h = html; $('pkRes').innerHTML = html; } }
+  const stage = $('stage');
+  stage.style.background = ''; stage.classList.remove('lit');
+  if (ST.phase !== 'live') return;
+  const t = now();
+  if (ST.game === 'tug5' && $('b5Svg')){
+    const tx = t < ST.startAt ? Math.ceil((ST.startAt - t) / 1000) : (t <= ST.endAt ? Math.max(0, Math.ceil((ST.endAt - t) / 1000)) : '끝!'); if ($('b5Timer').textContent !== String(tx)) $('b5Timer').textContent = tx;
+    const tg = ST.tg || {}, md = tug5Mode(tg);
+    if (tg.done){ $('b5Timer').textContent = '끝!'; }
+    const h = tg.done ? tug5Svg({rows: asList(tg.last), unit: tg.unit, dp: tg.unit === '합계' ? 0 : 1}, cfg) : tug5Svg(tug5Stats(players, play, asList(ST.teams), md.k === 'relay'), cfg, md.k === 'blind');
+    if ($('b5Svg').dataset.h !== h){ $('b5Svg').dataset.h = h; $('b5Svg').innerHTML = h; }
+    const info = `<b>${tg.n || 1} / ${tg.of || 1}판 · ${md.n}</b><br>${tg.done ? asList(tg.last).slice().sort((x, y) => x.rank - y.rank).map(x => x.rank + '등 ' + esc(teamName(cfg, x.t)) + ' +' + x.pts).join('<br>') : esc(md.d)}`;
+    if ($('b5Info').dataset.h !== info){ $('b5Info').dataset.h = info; $('b5Info').innerHTML = info; }
+  }
+  if (ST.game === 'tug' && $('bTimer')){
+    $('bTimer').textContent = t < ST.startAt ? Math.ceil((ST.startAt - t)/1000) : (t <= ST.endAt ? Math.max(0, Math.ceil((ST.endAt - t)/1000)) : '끝!');
+    const s = tugStats(players, play, ST.a, ST.b);
+    $('bFill').style.width = (s.share*100).toFixed(1) + '%';
+    $('bA').textContent = '평균 ' + s[ST.a].avg.toFixed(1) + '회';
+    $('bB').textContent = '평균 ' + s[ST.b].avg.toFixed(1) + '회';
+  }
+  if (ST.game === 'vote' && $('bVote')) $('bVote').textContent = Object.keys(play || {}).filter(p => players[p]).length + ' / ' + Object.keys(players).length + '명 투표';
+  if (ST.game === 'nunchi' && $('bNext')){
+    const j = judgeNunchi(ST.alive || [], play);
+    $('bNext').textContent = t < ST.startAt ? Math.ceil((ST.startAt - t)/1000) : (j.ended ? '끝' : j.next);
+    $('bLeft').textContent = '안 누른 사람 ' + j.unpressed.length + '명';
+    $('bList').innerHTML = j.rows.map(r => `<div class="row"><span class="num" style="${r.kind==='clash'?'color:var(--accent)':''}">${r.num}</span>
+      <span style="flex:1;font-weight:700" class="${r.kind==='clash'?'strike':''}">${r.pids.map(p => esc(fullName(players,p))).join(' · ')}</span></div>`).join('');
+  }
+  if (ST.game === 'mugung' && $('bSign')){
+    const red = mugLight(ST, t).light === 'red', pre = t < ST.startAt;
+    $('bSign').textContent = pre ? Math.ceil((ST.startAt - t)/1000) : (red ? '멈춰!' : '무궁화 꽃이 피었습니다');
+    if (!pre){ stage.style.background = red ? '#A8231C' : '#1E7A4C'; stage.classList.add('lit'); }
+    const rows = rankMugung(ST.alive || [], play, ST.goal);
+    $('bList').innerHTML = rows.slice(0,12).map(r => `<div class="row"><span class="num" style="color:var(--ivory)">${r.rank||'-'}</span>
+      <span style="flex:1;font-weight:700" class="${r.out?'strike':''}">${esc(fullName(players,r.pid))}</span><span>${r.out?'탈락':(r.fin!=null?'골인':r.p + '/' + ST.goal)}</span></div>`).join('');
+  }
+}
+let bDrawn = new Set(), bCvRound = '';
+function tick2(){
+  if (ST.phase !== 'live') return;
+  const t = now();
+  if (ST.game === 'card' && $('bcT')){
+    $('bcT').textContent = t < ST.startAt ? Math.ceil((ST.startAt - t) / 1000) : mmss(ST.endAt - t);
+    const d = play || {}, S = Number(d.S) || 2, done = d.done || {}, H = d.hands || {};
+    const teams = asList((ST.cd || {}).teams).map(Number);
+    const th = teams.map(x => { const k = cardKey(x), h = cardHand(H[k]), have = h.reduce((s, c) => s + Math.min(S, c), 0), dn = done[k];
+      return `<div style="display:flex;align-items:center;gap:1.4vh;padding:.7vh 0"><span style="flex:none;width:24%;font-weight:900;font-size:2.8vh;color:${teamColor(x)};white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(teamName(cfg, x))}</span>
+        <span style="flex:1;height:2.2vh;border-radius:99px;background:var(--line);overflow:hidden"><span style="display:block;height:100%;width:${(have / (CARD_K * S) * 100).toFixed(1)}%;background:${teamColor(x)};border-radius:99px"></span></span>
+        <span style="flex:none;width:22%;text-align:right;font-weight:900;font-size:2.6vh">${dn ? '🏁 ' + dn.o + '번째' : (CARD_K * S - have) + '장 더'}</span></div>`; }).join('');
+    if ($('bcTeams').dataset.h !== th){ $('bcTeams').dataset.h = th; $('bcTeams').innerHTML = th; }
+    const feed = cardOffers(d).filter(o => o.st === 'done').slice(-9).reverse().map(o => { const ago = Math.max(0, Math.round((t - (Number(o.end) || t)) / 1000));
+      return `<div style="display:flex;align-items:center;gap:1vh;padding:.8vh 0;border-bottom:1px solid var(--line);font-size:2.6vh"><b style="color:${teamColor(Number(o.f))}">${esc(teamName(cfg, Number(o.f)))}</b><span>↔</span><b style="color:${teamColor(Number(o.to))}">${esc(teamName(cfg, Number(o.to)))}</b><span style="flex:1">교환</span><span class="sub" style="font-size:2vh">${ago < 60 ? ago + '초 전' : Math.floor(ago / 60) + '분 전'}</span></div>`; }).join('') || '<div class="sub" style="font-size:2.4vh">아직 없어요. 다른 ' + TEAM_WORD + '를 찾아가 보세요!</div>';
+    if ($('bcFeed').dataset.h !== feed){ $('bcFeed').dataset.h = feed; $('bcFeed').innerHTML = feed; }
+  }
+  if (ST.game === 'bal' && $('bBalN')){
+    const done = Object.keys(players).filter(p => balCount(balStr(play[p])) >= BAL_ITEMS.length);
+    $('bBalN').textContent = done.length + ' / ' + Object.keys(players).length;
+    $('bList').innerHTML = done.map(p => `<div class="row" style="font-size:2.2vh;padding:.3vh 0"><span style="flex:1;font-weight:700">${esc(fullName(players,p))}</span><span class="sub" style="font-size:2vh">완료</span></div>`).join('');
+  }
+  if (ST.game === 'ennea' && $('bEnN')){
+    const done = Object.keys(players).filter(p => Object.keys(play[p] || {}).length >= ENNEA_ITEMS.length);
+    $('bEnN').textContent = done.length + ' / ' + Object.keys(players).length;
+    $('bList').innerHTML = done.map(p => `<div class="row" style="font-size:2.2vh;padding:.3vh 0"><span style="flex:1;font-weight:700">${esc(fullName(players,p))}</span><span class="sub" style="font-size:2vh">완료</span></div>`).join('');
+  }
+  if ((ST.game === 'piano' || ST.game === 'bomb') && $('bTeamsLive')){
+    const teams = Object.keys((ST.game === 'piano' ? ST.seqs : ST.bombs) || {}).map(Number);
+    if (ST.game === 'piano'){
+      $('bClock').textContent = t < ST.startAt ? Math.ceil((ST.startAt - t)/1000) : fmtSec2(t - ST.startAt);
+      $('bTeamsLive').innerHTML = rankTeamProgress(teams, play).map(r => { const len = asList(ST.seqs[r.team]).length || 1; const pct = r.fin != null ? 100 : r.pos / len * 100;
+        return `<div style="margin:1.6vh 0"><div class="gl" style="font-size:3vh"><span style="color:${teamColor(r.team)}">${esc(teamName(cfg,r.team))}</span><span class="sub">${r.fin!=null ? '완주 ' + fmtSec2(r.fin) + '초' : r.pos + ' / ' + len + (r.miss ? ' · 실수 ' + r.miss : '')}</span></div>
+          <div style="height:3vh;border-radius:99px;background:var(--navy);overflow:hidden"><div style="height:100%;width:${pct}%;background:${teamColor(r.team)};transition:width .15s"></div></div></div>`; }).join('');
+    } else {
+      const left = Math.max(0, ST.endAt - Math.max(t, ST.startAt));
+      $('bClock').textContent = t < ST.startAt ? Math.ceil((ST.startAt - t)/1000) : Math.floor(left/60000) + ':' + String(Math.floor(left/1000) % 60).padStart(2,'0');
+      $('bTeamsLive').innerHTML = rankBomb(teams, play).map(r => `<div class="row" style="font-size:3.4vh"><span class="dot" style="background:${teamColor(r.team)};width:2.2vh;height:2.2vh"></span>
+        <span style="flex:1;font-weight:900">${esc(teamName(cfg,r.team))}</span><span>${r.at != null ? '해체! ' + fmtSec2(r.at) + '초' : (r.exploded ? '펑!' : '■'.repeat(r.mods) + '□'.repeat(3 - r.mods) + ' · 실수 ' + r.strikes)}</span></div>`).join('');
+    }
+  }
+  if (ST.game === 'draw' && $('bCv')){
+    const cv = $('bCv');
+    if (bCvRound !== ST.round || !cv.width || cv.width === 300){ cv.width = 1000; cv.height = 1000; bDrawn = new Set(); bCvRound = ST.round; }
+    paintStrokes(cv.getContext('2d'), 1000, (play||{}).strokes, bDrawn);
+    const turn = drawTurn(ST, t);
+    $('bDWho').textContent = t < ST.startAt ? '곧 시작' : (turn.drawing ? '그리는 중: ' + playerName(players, turn.pid) : '그리기 끝! 맞혀 보세요');
+    $('bDTime').textContent = t < ST.startAt ? Math.ceil((ST.startAt - t)/1000) : (turn.drawing ? Math.ceil(turn.remain/1000) : Math.max(0, Math.ceil((ST.guessEnd - t)/1000)));
+    const gs = Object.keys((play||{}).guesses || {}).sort().map(k => play.guesses[k]).filter(Boolean), ans = normAns(ST.word);
+    $('bDFeed').innerHTML = gs.slice(-5).reverse().map(g => `<div class="row"><span class="dot" style="background:${teamColor(g.team)}"></span><span style="font-weight:700">${esc(fullName(players,g.pid))}</span><span class="sub">${normAns(g.text)===ans ? '정답!' : esc(g.text)}</span></div>`).join('');
+  }
+  if (ST.game === 't10' && $('bT10')){
+    const el = t - ST.startAt;
+    const tt = ST.tt || {};
+    $('bT10').textContent = tt.done ? tt.n + '판 끝' : (t < ST.startAt ? Math.ceil((ST.startAt - t)/1000) : (el < t10Hide(tt) ? fmtSec2(el) : '?.??'));
+    const done = asList(ST.alive).filter(p => typeof play[p] === 'number');
+    const bl = tt.done ? t10Totals(asList(ST.alive), tt.tot, tt.cnt).slice(0, 8).map(x => `<div class="row"><span class="num">${x.rank || '-'}</span><span style="flex:1;font-weight:700">${esc(fullName(players, x.pid))}</span><span class="sub">${typeof (tt.last || {})[x.pid] === 'number' ? fmtSec2(tt.last[x.pid]) + '초 · ' : ''}합계 ${fmtSec2(x.tot)}</span></div>`).join('')
+      : done.map(p => `<div class="row"><span style="flex:1;font-weight:700">${esc(fullName(players,p))}</span><span class="sub">멈춤</span></div>`).join('');
+    if ($('bList').dataset.h !== bl){ $('bList').dataset.h = bl; $('bList').innerHTML = bl; }
+  }
+  if (TQ_GAMES.includes(ST.game) && ST.phase === 'live' && $('tqB')){
+    const g = ST.game, q = ST.q; let h;
+    if (!q) h = `<div style="font-size:6vh;font-weight:900;text-align:center">곧 첫 문제</div>`;
+    else if (q.closed) h = tqRevealHtml(g, q, cfg, 0);
+    else {
+      const left = Math.max(0, Math.ceil((q.closeAt - t) / 1000));
+      const body = g === 'clue' ? (() => { const k = clueShown(q, t), all = asList(q.clues); return all.map((c, i) => `<div class="row"><span class="num">${i + 1}</span><span style="flex:1;font-weight:700;font-size:3.6vh${i < k ? '' : ';opacity:.25'}">${i < k ? esc(c) : '?'}</span><span class="muted">${all.length - i}점</span></div>`).join(''); })()
+        : g === 'order' ? `<div style="font-size:4.4vh;font-weight:900;text-align:center;margin-bottom:1vh">${esc(q.text)}</div>` + asList(q.items).map((_, k) => asList(q.items)[Number(String(q.show)[k])]).map(x => `<div class="row"><span style="flex:1;font-weight:700;font-size:3.2vh">· ${esc(x)}</span></div>`).join('')
+        : `<div style="font-size:6vh;font-weight:900;text-align:center">${esc(q.text)}</div>`;
+      h = `<div class="muted" style="text-align:center">${q.n}번째 문제 · ${g === 'telep' ? '상의 금지! 팀원과 같은 답 쓰기' : g === 'order' ? '팀끼리 상의해서 순서대로 줄 세우기 · 제자리 하나에 1점' : g === 'numq' ? '팀끼리 상의해서 숫자 하나' : '이것은 무엇일까요? 답은 팀당 한 번'}</div><div class="card">${body}</div><div class="huge" style="font-size:14vh;color:var(--gold);text-align:center">${left}</div>`;
+    }
+    if ($('tqB').dataset.h !== h){ $('tqB').dataset.h = h; $('tqB').innerHTML = h; }
+  }
+  if (ST.game === 'ox' && ST.phase === 'live' && $('tqB')){
+    const v = ST.ox; let h;
+    if (!v) h = `<div style="font-size:6vh;font-weight:900;text-align:center">곧 시작</div>`;
+    else { const ids = asList(v.ids);
+      if (v.step === 'reveal'){ const k = Math.max(0, Math.min(ids.length - 1, (v.rv || 1) - 1)); h = `<div style="font-size:2.2vh">` + oxRevealHtml(v, k, cfg, 0, {big: true}) + `</div>`; }
+      else { const s = Math.max(0, Math.ceil((v.closeAt - t) / 1000));
+        h = `<div style="font-size:5vh;font-weight:900;text-align:center">실제 판결, 법원은 어떻게 봤을까?</div>
+          <div class="card" style="font-size:2.6vh;line-height:1.7">${[1, 2].filter(r => ids.some(id => oxItem(id).rd === r)).map(r => `<div><b>${esc(OX_ROUNDS[r].name)}</b> · O = ${esc(OX_ROUNDS[r].o)} / X = ${esc(OX_ROUNDS[r].x)}</div>`).join('')}<div class="sub" style="margin-top:1vh">폰에서 문제 ${ids.length}개를 앞뒤로 오가며 팀끼리 상의하세요. 마감 전까지 바꿀 수 있어요.</div></div>
+          <div class="card">${activeBoardTeams().map(tm => { const a = (play || {})['t' + tm] || {}, n = ids.filter(x => oxPick(a, x)).length; return `<div class="row"><span class="dot" style="background:${teamColor(tm)}"></span><span style="flex:1;font-weight:700">${esc(teamName(cfg, tm))}</span><span class="sub">${n} / ${ids.length} 고름</span></div>`; }).join('')}</div>
+          <div class="huge" style="font-size:11vh;color:var(--gold);text-align:center">${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}</div>`; } }
+    if ($('tqB').dataset.h !== h){ $('tqB').dataset.h = h; $('tqB').innerHTML = h; }
+  }
+  if (ST.game === 'invest' && ST.phase === 'live' && $('tqB')){
+    const v = ST.inv; let h;
+    if (!v) h = `<div style="font-size:6vh;font-weight:900;text-align:center">곧 시작</div>`;
+    else { const rd = INVEST_ROUNDS[v.r];
+      if (v.step === 'reveal') h = `<div style="font-size:5vh;font-weight:900;text-align:center">10년 뒤… ${esc(rd.to)}</div>` + investRevealHtml(rd, v.res, cfg, 0);
+      else h = `<div class="muted" style="text-align:center">${v.r + 1} / ${INVEST_ROUNDS.length} 라운드 · 팀끼리 상의해서 돈을 나눠 넣으세요</div><div class="card"><div style="font-size:7vh;font-weight:900">${esc(rd.from)}</div>${rd.news.map(n => `<div style="font-size:3.4vh;padding:.6vh 0">· ${esc(n)}</div>`).join('')}</div>
+        <div class="card">${rd.assets.map(x => `<span style="display:inline-block;margin:.6vh 1.2vh .6vh 0;padding:.8vh 1.6vh;border-radius:99px;background:var(--line);font-weight:700">${esc(x.n)}</span>`).join('')}</div>
+        <div class="huge" style="font-size:12vh;color:var(--gold);text-align:center">${Math.max(0, Math.ceil((v.closeAt - t) / 1000))}</div>`; }
+    if ($('tqB').dataset.h !== h){ $('tqB').dataset.h = h; $('tqB').innerHTML = h; }
+  }
+  if (ST.game === 'minor' && $('bMinor')){
+    const q = ST.q, alive = asList(ST.alive);
+    let h = `<div class="sub">생존 ${alive.length}명</div>`;
+    if (!q) h += `<div style="font-size:6vh;font-weight:900">곧 첫 질문</div>`;
+    else if (!q.closed) h += `<div style="font-size:7vh;font-weight:900">${esc(q.a)} vs ${esc(q.b)}</div><div class="huge" style="font-size:16vh;color:var(--gold)">${Math.max(0, Math.ceil((q.closeAt - t)/1000))}</div><div class="sub">적게 고른 쪽만 살아남아요</div>`;
+    else { const r = q.res || {}; h += `<div style="font-size:6vh;font-weight:900">${esc(q.a)} ${r.aN}명 vs ${esc(q.b)} ${r.bN}명</div>
+      <div style="font-size:7vh;font-weight:900;color:var(--gold)">${r.tie ? '동점! 모두 생존' : esc(r.winLabel) + ' 생존'}</div><div style="font-size:3vh;line-height:1.6">${asList(r.survivors).map(p => esc(fullName(players,p))).join(' · ')}</div>`; }
+    $('bMinor').innerHTML = h;
+  }
+  if (ST.game === 'chicken' && $('bPot')){
+    const boom = t >= ST.explodeAt;
+    balloonTick('bBal', 'bPot', ST.startAt, ST.explodeAt, t, 40, 'vh', t < ST.startAt ? Math.ceil((ST.startAt - t)/1000) : (boom ? '펑!' : chickenSec(ST.startAt, t)));
+    const bn = $('bNow'); if (bn){ const s = t < ST.startAt || boom ? '' : '지금 ' + chickenValue(ST.startAt, t) + '점'; if (bn.textContent !== s) bn.textContent = s; }
+    const list = Object.keys(play||{}).filter(p => typeof play[p] === 'number' && play[p] < ST.explodeAt).sort((a,b) => play[b] - play[a]);
+    $('bList').innerHTML = list.map(p => `<div class="row"><span style="flex:1;font-weight:700">${esc(fullName(players,p))}</span><b>${chickenValue(ST.startAt, play[p])}점</b></div>`).join('');
+  }
+}
+setInterval(() => { tick(); tick2(); try { fitStage(); } catch(e){} }, 120);
+</script>
+</body>
+</html>

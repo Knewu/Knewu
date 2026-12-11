@@ -142,21 +142,25 @@ const app = getApps().length ? getApp() : initializeApp(firebaseConfig);
 const db = getDatabase(app);
 
 // ===== 공통 (host / index / board 동일) =====
-const ROOT = 'workshop_2026';
-const TEAM_COLORS = {1:'#C8452A',2:'#1A6BB8',3:'#A86A12',4:'#1F8A70',5:'#6D4AB8'};
-const DEFAULT_TEAM_NAMES = {1:'1팀',2:'2팀',3:'3팀',4:'4팀',5:'5팀'};
+const EDU = /*__EDU__*/false;   // 교육용(edu/) 빌드에서 true: 이름·조 입력 입장, 방 뽑기 없음, 데이터 칸 따로
+const ROOT = EDU ? 'edu_2026' : 'workshop_2026';
+const SK = EDU ? 'ed26_' : 'ws26_';   // 폰 저장 키 (같은 주소 아래라 워크숍과 안 섞이게)
+const TEAM_COLORS = {1:'#C8452A',2:'#1A6BB8',3:'#A86A12',4:'#1F8A70',5:'#6D4AB8',6:'#B5476E',7:'#3B7A9E',8:'#7A6A2E'};
+const TEAM_WORD = EDU ? '조' : '팀';
+const DEFAULT_TEAM_NAMES = {1:'1'+TEAM_WORD,2:'2'+TEAM_WORD,3:'3'+TEAM_WORD,4:'4'+TEAM_WORD,5:'5'+TEAM_WORD,6:'6'+TEAM_WORD,7:'7'+TEAM_WORD,8:'8'+TEAM_WORD};
+const TEAM_MAX = EDU ? 8 : 5;
 const NUNCHI_WINDOW = 300;   // ms 안에 같이 누르면 동시
 const MUGUNG_GRACE = 250;    // 빨간불 받은 직후 봐주는 시간(ms)
 const TUG_SECONDS = 10;
 const COUNTDOWN_MS = 3500;
-const GAME_TITLES = {vote:'투표', lobby:'대기', room:'랜덤 숙소 배정', tug:'폰 줄다리기', tug5:'다 같이 줄다리기', nunchi:'눈치게임', mugung:'무궁화 꽃이 피었습니다',
+const GAME_TITLES = {card:'카드 교환', vote:'투표', lobby:'대기', room:'랜덤 숙소 배정', tug:'폰 줄다리기', tug5:'다 같이 줄다리기', nunchi:'눈치게임', mugung:'무궁화 꽃이 피었습니다',
   ennea:'에니어그램 팀 짜기', bal:'밸런스 팀 짜기', piano:'인간 피아노', draw:'릴레이 캐치마인드', bomb:'폭탄 해체', t10:'10초 맞히기', end:'최종 순위 발표', minor:'소수파 생존', chicken:'풍선 불기', telep:'텔레파시', order:'순서 맞히기', ox:'노동법 O/X', numq:'숫자 감 잡기', clue:'단서 추리', invest:'타임머신 투자'};
-const PLAY_GAMES = ['vote','bal','ennea','tug','tug5','nunchi','mugung','piano','draw','bomb','t10','minor','chicken','telep','order','numq','clue','invest','ox'];
+const PLAY_GAMES = ['card','vote','bal','ennea','tug','tug5','nunchi','mugung','piano','draw','bomb','t10','minor','chicken','telep','order','numq','clue','invest','ox'];
 
 function esc(t){ return String(t==null?'':t).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
 function teamName(cfg, t){ return (cfg && cfg.teamNames && cfg.teamNames[t]) || DEFAULT_TEAM_NAMES[t] || '미배정'; }
 function teamColor(t){ return TEAM_COLORS[t] || '#2C4176'; }
-function teamCount(cfg){ const n = cfg && Number(cfg.teamCount); return (n===3 || n===4) ? n : 5; }   // 기본 5팀 (15명이면 3명씩)
+function teamCount(cfg){ const n = cfg && Number(cfg.teamCount); return (n >= (EDU ? 2 : 3) && n <= TEAM_MAX) ? n : 5; }   // 기본 5팀 (15명이면 3명씩)
 function teamList(cfg){ const n = teamCount(cfg); const a=[]; for(let i=1;i<=n;i++) a.push(i); return a; }
 // 줄임 직책 → 넓은 화면에 쓰는 풀네임 (데이터·좁은 화면은 줄임말 그대로)
 const ROLE_FULL = {'수석':'수석부위원장', '손課':'손혜석과장', '사무長':'사무처장', '기획長':'기획처장', '대협長':'대외협력본부장', '총무':'총무국장', '조직':'조직쟁의실장', '기획':'기획국장', '정책':'정책국장', '복지':'복지국장', '산안':'산안국장', '교문':'교문국장', '홍部':'홍수정부장', '김次':'김종찬차장', '이課':'이경현과장'};
@@ -1397,14 +1401,117 @@ function oxRevealHtml(v, k, cfg, myT, opt){
       <span class="muted">${a ? (a === 'o' ? 'O' : 'X') : '안 고름'}</span><span style="width:2em;text-align:center">${a ? (a === it.ans ? '⭕' : '❌') : '➖'}</span><b style="width:3.2em;text-align:right">${oxBase(v, t) + oxScoreUpTo(res[t], ids, k + 1)}점</b></div>`; }).join('')}</div>`;
 }
 
+// ───────── 카드 교환: 조마다 5종 카드를 나눠 주고, 1장 ↔ 1장 교환으로 종류별 S장씩(S세트) 모으기
+// 전체 카드는 모든 조가 딱 S세트씩 만들 수 있는 만큼만 있음. 조마다 아예 없는 종류가 있어서 혼자서는 못 끝냄
+const CARD_TYPES = [
+  {n: '임금', e: '💰', c: '#C8452A'}, {n: '복지', e: '🎁', c: '#6D4AB8'}, {n: '안전', e: '⛑️', c: '#A86A12'},
+  {n: '고용', e: '🤝', c: '#1F8A70'}, {n: '교육', e: '📚', c: '#1A6BB8'}
+];
+const CARD_K = CARD_TYPES.length;
+// 한 조가 받는 카드 모양 (합 = 5 × S). 마지막 0 = 아예 없는 종류
+const CARD_PATTERNS = {
+  2: [[4, 3, 2, 1, 0], [4, 4, 1, 1, 0], [3, 3, 2, 2, 0], [5, 2, 2, 1, 0], [4, 2, 2, 2, 0]],
+  3: [[6, 4, 3, 2, 0], [5, 5, 3, 2, 0], [6, 5, 2, 2, 0], [5, 4, 4, 2, 0], [4, 4, 4, 3, 0]]
+};
+function cardHand(v){ const a = []; for (let j = 0; j < CARD_K; j++) a.push(Number((v || {})[j]) || 0); return a; }
+function cardDoneHand(h, S){ return cardHand(h).every(x => x >= S); }
+function cardSets(h, S){ return Math.min(S, Math.min(...cardHand(h))); }
+function cardMissing(h, S){ return cardHand(h).reduce((s, x) => s + Math.max(0, S - x), 0); }
+const cardKey = t => 't' + t;   // 조 번호를 그대로 키로 쓰면 데이터베이스가 배열로 바꿔 버려서 글자를 붙임
+function mmss(ms){ const s = Math.max(0, Math.ceil(ms / 1000)); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); }
+function cardName(j){ const c = CARD_TYPES[j]; return c ? c.e + ' ' + c.n : ''; }
+
+// teams: 조 번호 배열 · S: 세트 수(2 또는 3) → {조: [종류별 장수]}
+function cardDeal(teams, S, rnd){
+  rnd = rnd || Math.random;
+  const T = teams.length, need = T * S, pats = CARD_PATTERNS[S] || CARD_PATTERNS[2];
+  const pick = a => a[Math.floor(rnd() * a.length)];
+  for (let tries = 0; tries < 400; tries++){
+    const perm = [0, 1, 2, 3, 4];
+    for (let i = perm.length - 1; i > 0; i--){ const k = Math.floor(rnd() * (i + 1)); [perm[i], perm[k]] = [perm[k], perm[i]]; }
+    const off = Math.floor(rnd() * CARD_K);
+    const H = teams.map((t, i) => { const p = pick(pats), h = [0, 0, 0, 0, 0]; for (let j = 0; j < CARD_K; j++) h[perm[(j + i + off) % CARD_K]] = p[j]; return h; });
+    // 종류별 합계를 T × S로 맞춤: 한 조 안에서 넘치는 종류 1장을 모자라는 종류 1장으로 바꿈 (조별 장수는 그대로)
+    let ok = true;
+    for (let guard = 0; guard < 300; guard++){
+      const tot = [0, 1, 2, 3, 4].map(j => H.reduce((s, h) => s + h[j], 0));
+      const over = tot.map((x, j) => x > need ? j : -1).filter(j => j >= 0), under = tot.map((x, j) => x < need ? j : -1).filter(j => j >= 0);
+      if (!over.length) break;
+      const o = pick(over), u = pick(under);
+      // 고를 조: o를 넉넉히(S 넘게) 가진 조 우선, 바꾼 뒤에도 아예 없는 종류가 남아 있어야 함
+      const cand = H.map((h, i) => i).filter(i => H[i][o] > 0 && (H[i][u] > 0 || H[i].filter(x => x === 0).length > 1));
+      if (!cand.length){ ok = false; break; }
+      const best = cand.filter(i => H[i][o] > S), pool = best.length ? best : cand;
+      const i = pick(pool); H[i][o]--; H[i][u]++;
+    }
+    if (!ok) continue;
+    const tot = [0, 1, 2, 3, 4].map(j => H.reduce((s, h) => s + h[j], 0));
+    if (tot.some(x => x !== need)) continue;
+    if (H.some(h => !h.includes(0) || h.every(x => x >= S))) continue;
+    const out = {}; teams.forEach((t, i) => out[cardKey(t)] = H[i]); return out;
+  }
+  // 거의 안 일어나지만, 맞추지 못하면 단순 회전 배치
+  const out = {}; teams.forEach((t, i) => { const h = [0, 0, 0, 0, 0]; for (let j = 0; j < CARD_K; j++) h[(j + i) % CARD_K] = pats[0][j]; out[cardKey(t)] = h; }); return out;
+}
+
+function cardOffers(d){ const o = (d && d.offers) || {}; return Object.keys(o).map(id => Object.assign({id}, o[id])).sort((a, b) => (Number(a.at) || 0) - (Number(b.at) || 0)); }
+// 교환 수락: 카드 노드 전체를 받아 바꾼 값을 돌려줌 (트랜잭션 안에서 씀). 못 하면 이유를 달아 돌려줌
+function cardAccept(d, id, by, tnow){
+  if (!d) return d;
+  const o = d.offers && d.offers[id]; if (!o || o.st !== 'open') return;   // 이미 처리됨 → 그만둠
+  const S = Number(d.S) || 2, H = d.hands || {}, done = d.done || {};
+  const A = cardHand(H[cardKey(o.f)]), B = cardHand(H[cardKey(o.to)]);
+  if (done[cardKey(o.f)] || done[cardKey(o.to)]){ o.st = 'void'; return d; }
+  if (A[o.g] < 1 || B[o.w] < 1){ o.st = 'fail'; o.why = A[o.g] < 1 ? 'f' : 'to'; o.end = tnow; return d; }
+  A[o.g]--; B[o.g]++; B[o.w]--; A[o.w]++;
+  H[cardKey(o.f)] = A; H[cardKey(o.to)] = B; d.hands = H;
+  o.st = 'done'; o.ok = by || ''; o.end = tnow;
+  d.n = (Number(d.n) || 0) + 1;
+  const base = Object.keys(done).filter(x => done[x]).length + 1;   // 한 번의 교환으로 두 조가 같이 끝나면 공동 순번
+  [o.f, o.to].forEach(t => {
+    const k = cardKey(t);
+    if (!done[k] && cardDoneHand(H[k], S)){
+      done[k] = {o: base, at: tnow};
+      Object.keys(d.offers).forEach(id => { const x = d.offers[id]; if (x.st === 'open' && (Number(x.f) === Number(t) || Number(x.to) === Number(t))) x.st = 'void'; });
+    }
+  });
+  d.done = done;
+  return d;
+}
+// 순위: 먼저 완성한 순서 → 완성한 세트 수 → 모자란 카드 수(적을수록 위)
+function cardRank(d, teams){
+  const S = Number((d || {}).S) || 2, H = (d || {}).hands || {}, done = (d || {}).done || {}, offs = cardOffers(d).filter(o => o.st === 'done');
+  const rows = teams.map(t => {
+    const mine = offs.filter(o => Number(o.f) === t || Number(o.to) === t);
+    const partners = new Set(mine.map(o => Number(o.f) === t ? Number(o.to) : Number(o.f)));
+    const k = cardKey(t), dn = done[k] ? Number(done[k].o) || 0 : 0;
+    return {team: t, done: dn, at: done[k] ? Number(done[k].at) || 0 : 0, sets: cardSets(H[k], S), missing: cardMissing(H[k], S), trades: mine.length, partners: partners.size};
+  });
+  const key = r => [r.done ? 0 : 1, r.done || 0, -r.sets, r.missing];
+  rows.sort((a, b) => { const x = key(a), y = key(b); for (let i = 0; i < x.length; i++) if (x[i] !== y[i]) return x[i] - y[i]; return a.team - b.team; });
+  let rank = 0, prev = '';
+  rows.forEach((r, i) => { const k = key(r).join(','); if (k !== prev){ rank = i + 1; prev = k; } r.rank = rank; });
+  return rows;
+}
+function cardRowText(r, S){ return r.done ? r.done + '번째 완성' : r.sets + ' / ' + S + '세트 · ' + r.missing + '장 모자람'; }
+// 결과 표 (참가자 · 사회자 · 큰 화면 공용). u = 글자 단위 'px' 또는 'vh', k = 배율
+function cardResultHtml(res, cfg, k, u, myT){
+  const S = Number(res.S) || 2, f = x => (x * k) + u;
+  return asList(res.rows).map(r => `<div style="display:flex;align-items:center;gap:${f(.6)};padding:${f(.45)} 0;border-bottom:1px solid var(--line)${Number(myT) === r.team ? ';box-shadow:inset 4px 0 0 var(--accent);padding-left:' + f(.5) : ''}">
+      <span style="flex:none;width:${f(1.6)};font-weight:900;font-size:${f(1.2)};color:var(--gold)">${r.rank}</span>
+      <span style="flex:none;width:${f(.6)};height:${f(.6)};border-radius:50%;background:${teamColor(r.team)}"></span>
+      <span style="flex:1;min-width:0;font-weight:900;font-size:${f(1)};white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(teamName(cfg, r.team))}</span>
+      <span style="flex:none;text-align:right;font-size:${f(.85)}"><b>${r.done ? '🏁 ' : ''}${esc(cardRowText(r, S))}</b><br><span style="opacity:.65">교환 ${r.trades}번 · ${r.partners}개 조와</span></span></div>`).join('');
+}
+
 const R = p => ref(db, ROOT + '/' + p);
 const $ = id => document.getElementById(id);
 
-let PID = localStorage.getItem('ws26_pid') || '';
+let PID = localStorage.getItem(SK + 'pid') || '';
 let players = null, cfg = {}, scores = {}, ST = {game:'lobby'}, offset = 0;
 let play = {}, playKey = '', playUnsub = null, playLoaded = false;
 let screenKey = '';
-let ROOMD = {}, pkView = null, pkErr = '', pkErrAt = 0, entered = sessionStorage.getItem('ws26_in') === '1', pickRole = '', roomIntro = sessionStorage.getItem('ws26_ri') === '1';
+let ROOMD = {}, pkView = null, pkErr = '', pkErrAt = 0, entered = sessionStorage.getItem(SK + 'in') === '1', pickRole = '', roomIntro = sessionStorage.getItem(SK + 'ri') === '1';
 let L = newLocal('');
 
 function newLocal(round){ return {round, taps:0, dirty:false, p:0, out:false, fin:false, pressed:false, redSeenAt:0, restored:false, lastMiss:null, holdStart:0, t10:null, chick:0, pick:null, pickQ:null, en:null, light:null, lightAt:null}; }
@@ -1418,7 +1525,7 @@ const inAlive = () => Array.isArray(ST.alive) && ST.alive.includes(PID);
 onValue(ref(db, '.info/serverTimeOffset'), s => { offset = s.val() || 0; });
 onValue(R('players'), s => {
   players = s.val() || {};
-  if (PID && !players[PID]) { PID = ''; localStorage.removeItem('ws26_pid'); }
+  if (PID && !players[PID]) { PID = ''; localStorage.removeItem(SK + 'pid'); }
   render();
 });
 onValue(R('config'), s => { cfg = s.val() || {}; render(); });
@@ -1427,7 +1534,7 @@ onValue(R('scores'), s => { scores = s.val() || {}; render(); });
 // 사회자가 아무것도 안 열었으면(대기) 방 뽑기가 기본. 다 뽑으면 15초 뒤 대기 화면으로
 let RAW = {game:'lobby'}, advBusy = false, pkPending = null;
 function effState(){
-  if ((RAW.game || 'lobby') === 'lobby' && !RAW.noRoom && !PK.done(ROOMD, now(), 15000)) return {game:'room', phase:'live', round:'auto'};
+  if (!EDU && (RAW.game || 'lobby') === 'lobby' && !RAW.noRoom && !PK.done(ROOMD, now(), 15000)) return {game:'room', phase:'live', round:'auto'};
   return RAW;
 }
 function syncState(){
@@ -1509,7 +1616,7 @@ function renderHeader(){
 
 function screenKeyNow(){
   if (players === null) return 'loading';
-  if (!me()) return entered ? 'pick|' + pickRole + '|' + Object.values(players).map(p => p.name).sort().join(',') : 'gate';
+  if (!me()) return entered ? (EDU ? 'join|' + teamCount(cfg) : 'pick|' + pickRole + '|' + Object.values(players).map(p => p.name).sort().join(',')) : 'gate';
   const g = ST.game || 'lobby', ph = ST.phase || '', r = ST.round || '';
   if (g === 'lobby') return 'lobby|' + JSON.stringify([players, cfg, scores, ROOMD.rooms||0, ROOMD.nums||0]);
   if (g === 'room' && ph !== 'setup' && !roomIntro && !PK.done(ROOMD, now(), 0) && PK.roomOf(ROOMD, me().name) < 0) return 'roomintro';
@@ -1518,6 +1625,7 @@ function screenKeyNow(){
   if (ph === 'result') return 'result|' + r + '|' + JSON.stringify([ST.result, cfg]) + (g === 'ennea' || g === 'bal' ? JSON.stringify(players) : '');
   if (g === 'tug') return ['tug', r, ST.a, ST.b, myTeam(), JSON.stringify(cfg.teamNames||{})].join('|');
   if (g === 'tug5') return ['tug5', r, myTeam(), JSON.stringify(cfg.teamNames||{}), asList(ST.teams).join(','), (ST.tg || {}).n, (ST.tg || {}).done ? 1 : 0].join('|');
+  if (g === 'card') return cardKeyNow();
   if (g === 'vote') return ['vote', r, JSON.stringify((play||{})[PID]||0), L.vEtc ? 1 : 0].join('|');
   if (g === 'nunchi') return ['nunchi', r, inAlive()].join('|');
   if (g === 'mugung') return ['mugung', r, inAlive(), L.out, L.fin].join('|');
@@ -1541,6 +1649,7 @@ function buildScreen(){
   if (screenKey === 'loading') return '<div class="grow"><div class="muted">연결 중…</div></div>';
   if (screenKey === 'gate'){ document.body.className = 'gate'; return gateView(); }
   if (screenKey.startsWith('pick|')){ document.body.className = 'gate'; return pickView(); }
+  if (screenKey.startsWith('join|')){ document.body.className = 'gate'; return eduJoinView(); }
   const g = ST.game || 'lobby';
   if (g === 'lobby') return lobbyView();
   if (ST.phase === 'setup') return introView();
@@ -1549,6 +1658,7 @@ function buildScreen(){
   if (ST.phase === 'result') return resultView();
   if (g === 'tug') return tugView();
   if (g === 'tug5') return tug5View();
+  if (g === 'card') return cardView();
   if (g === 'vote') return voteView();
   if (g === 'nunchi') return nunchiView();
   if (g === 'mugung') return mugungView();
@@ -1568,10 +1678,12 @@ function buildScreen(){
 }
 
 function bindScreen(){
-  if ($('gEnter')) $('gEnter').onclick = () => { entered = true; sessionStorage.setItem('ws26_in', '1'); PK.ensureAudio(); render(); };
+  if ($('gEnter')) $('gEnter').onclick = () => { entered = true; sessionStorage.setItem(SK + 'in', '1'); PK.ensureAudio(); render(); };
   document.querySelectorAll('[data-role]').forEach(b => b.onclick = () => { pickRole = b.dataset.role; render(); });
-  if ($('gStart')) $('gStart').onclick = () => join(pickRole);
-  if ($('riGo')) $('riGo').onclick = () => { roomIntro = true; sessionStorage.setItem('ws26_ri', '1'); PK.ensureAudio(); render(); };
+  if ($('gStart')) $('gStart').onclick = () => EDU ? eduJoin() : join(pickRole);
+  if ($('eName')) $('eName').oninput = e => { eduName = e.target.value; eduBtn(); };
+  document.querySelectorAll('[data-et]').forEach(b => b.onclick = () => { eduTeam = Number(b.dataset.et); screenKey = ''; render(); });
+  if ($('riGo')) $('riGo').onclick = () => { roomIntro = true; sessionStorage.setItem(SK + 'ri', '1'); PK.ensureAudio(); render(); };
   if (ST.game === 'room' && $('pkCv')) bindRoom();
   const tb = $('tapBtn');
   if (tb) tb.addEventListener('pointerdown', onTugTap, {passive:false});
@@ -1584,6 +1696,7 @@ function bindScreen(){
   if ($('dCv')) setupCanvas();
   if (ST.game === 'bomb') bindBomb();
   if (ST.game === 'vote' && ST.phase === 'live') bindVote();
+  if (ST.game === 'card' && ST.phase === 'live') bindCard();
   const tb2 = $('tBtn');
   if (tb2) tb2.addEventListener('pointerdown', onT10Press, {passive:false});
   if (TQ_GAMES.includes(ST.game)) bindTq();
@@ -1598,6 +1711,9 @@ function bindScreen(){
 
 // ── 대문 → 직책 고르기
 function gateView(){
+  if (EDU) return `<div class="g-hero"><div class="g-eye">전국전력노동조합</div><h1>교육<br>팀빌딩</h1><div class="g-bar"></div>
+    <div class="g-slogan">우리에게 이로움<br>함께하는 새로움</div></div>
+    <div class="g-foot"><button class="g-enter" id="gEnter">입장하기</button></div>`;
   return `<div class="g-hero"><div class="g-eye">전국전력노동조합</div><h1>상임위원<br>워크숍</h1><div class="g-bar"></div>
     <div class="g-date">2026. 12. 10 – 12. 11</div><div class="g-slogan">우리에게 이로움<br>함께하는 새로움</div></div>
     <div class="g-foot"><button class="g-enter" id="gEnter">입장하기</button></div>`;
@@ -1614,38 +1730,59 @@ function pickView(){
     <div class="g-note" id="joinMsg">${taken ? '이미 들어와 있는 직책이에요. 본인이면 이어서 들어가세요.' : '잘못 골랐으면 다른 직책을 다시 누르면 돼요.'}</div>
     <button class="g-enter" id="gStart" style="margin-top:auto" ${pickRole ? '' : 'disabled'}>${pickRole ? pickRole + (taken ? ' · 이어서 들어가기' : ' · 들어가기') : '직책을 골라 주세요'}</button></div>`;
 }
-// 직책을 잘못 골랐을 때: 상단의 내 이름을 누르면 직책 고르기로 돌아감
+// 교육용 입장: 이름(본명) + 조 번호
+let eduName = '', eduTeam = -1, relogFrom = '';
+const eduOk = () => { const v = String(eduName || '').trim(); return v.length >= 2 && v.length <= 10 && eduTeam >= 0; };
+const eduLabel = () => { const v = String(eduName || '').trim(); return eduOk() ? v + ' · ' + (eduTeam ? eduTeam + TEAM_WORD : '조 미정') + ' · 들어가기' : (v.length < 2 ? '이름을 적어 주세요' : '조를 골라 주세요'); };
+function eduBtn(){ const b = $('gStart'); if (!b) return; b.disabled = !eduOk(); b.textContent = eduLabel(); }
+function eduJoinView(){
+  const n = teamCount(cfg), cells = [];
+  for (let t = 1; t <= n; t++) cells.push(`<button class="g-pk${eduTeam === t ? ' on' : ''}" data-et="${t}">${t}${TEAM_WORD}</button>`);
+  cells.push(`<button class="g-pk${eduTeam === 0 ? ' on' : ''}" data-et="0" style="grid-column:span 2;font-size:13px">아직 몰라요<small>사회자가 정해 줘요</small></button>`);
+  return `<div class="g-hd"><div class="g-eye">전국전력노동조합 · 교육 팀빌딩</div><div class="g-ttl">이름과 조 입력</div><div class="g-sub">본명으로 들어와 주세요</div></div>
+    <div class="g-pad"><div class="g-sec">이름</div>
+    <input id="eName" maxlength="10" autocomplete="off" placeholder="이름 (예: 홍길동)" value="${esc(eduName)}" style="min-height:54px;border-radius:12px;border:1px solid #E5E1D8;background:#fff;padding:0 16px;font-size:18px;font-weight:700;font-family:inherit;color:#1A2332">
+    <div class="g-sec" style="margin-top:6px">내 ${TEAM_WORD}</div><div class="g-grid">${cells.join('')}</div>
+    <div class="g-note" id="joinMsg">같은 이름이 있으면 뒤에 이니셜을 붙여 주세요 (예: 홍길동B)</div>
+    <button class="g-enter" id="gStart" style="margin-top:auto" ${eduOk() ? '' : 'disabled'}>${esc(eduLabel())}</button></div>`;
+}
+function eduJoin(){ const e = $('eName'); if (e) eduName = e.value; if (!eduOk()) return eduBtn(); join(String(eduName).trim(), eduTeam); }
+// 직책을 잘못 골랐을 때: 상단의 내 이름을 누르면 직책 고르기로 돌아감 (교육용은 이름·조 다시 입력)
 async function relogin(){
   const m = me(); if (!m) return;
-  if (!confirm('직책을 다시 고를까요?\n\n지금은 「' + nm(m.name) + '」(으)로 들어와 있어요.\n확인을 누르면 직책 고르기 화면으로 돌아가요.')) return;
+  if (!confirm(EDU ? '이름이나 조를 다시 입력할까요?\n\n지금은 「' + m.name + ' · ' + teamName(cfg, Number(m.team) || 0) + '」(으)로 들어와 있어요.' : '직책을 다시 고를까요?\n\n지금은 「' + nm(m.name) + '」(으)로 들어와 있어요.\n확인을 누르면 직책 고르기 화면으로 돌아가요.')) return;
   const old = PID, t = Number(m.team) || 0, sc = Number((scores.player || {})[old]) || 0;
-  PID = ''; localStorage.removeItem('ws26_pid'); pickRole = '';
+  PID = ''; localStorage.removeItem(SK + 'pid'); pickRole = '';
+  if (EDU){ eduName = m.name; eduTeam = t; relogFrom = old; }
   // 아무 기록도 없는(팀·점수·방 배정 없음) 잘못 고른 직책은 자리에서 지워 줌. 기록이 있으면 남겨 둬서 본인이 이어서 들어올 수 있게
-  try{ if (!t && !sc && PK.roomOf(ROOMD, m.name) < 0){ await set(R('presence/' + old), null); await set(R('players/' + old), null); } else { await set(R('presence/' + old), 0); } }catch(e){}
+  try{ if (EDU ? !sc : (!t && !sc && PK.roomOf(ROOMD, m.name) < 0)){ await set(R('presence/' + old), null); await set(R('players/' + old), null); } else { await set(R('presence/' + old), 0); } }catch(e){}
   screenKey = ''; render();
 }
-async function join(v){
+async function join(v, team){
   v = String(v || '').trim(); if (!v) return;
   const msg = $('joinMsg'), b = $('gStart');
   if (b){ b.disabled = true; b.textContent = '입장 중…'; }
   try{
     const cur = (await get(R('players'))).val() || {};
     let pid = Object.keys(cur).find(k => cur[k] && cur[k].name === v);
-    if (pid && pid !== localStorage.getItem('ws26_pid') && !confirm('「' + v + '」은(는) 이미 다른 폰에서 들어와 있어요.\n본인이 맞으면 확인을 눌러 이어서 들어가세요.')){
-      if (b){ b.disabled = false; b.textContent = v + ' · 이어서 들어가기'; }
+    const ask = EDU ? '「' + v + '」 이름으로 이미 들어온 사람이 있어요.\n\n본인이 맞으면 확인을 눌러 이어서 들어가세요.\n다른 사람이면 취소를 누르고 이름 뒤에 이니셜을 붙여 주세요 (예: ' + v + 'B)'
+      : '「' + v + '」은(는) 이미 다른 폰에서 들어와 있어요.\n본인이 맞으면 확인을 눌러 이어서 들어가세요.';
+    if (pid && pid !== localStorage.getItem(SK + 'pid') && pid !== relogFrom && !confirm(ask)){
+      if (b){ b.disabled = false; b.textContent = EDU ? eduLabel() : v + ' · 이어서 들어가기'; }
       return;
     }
     if (!pid){
       pid = 'p' + Math.random().toString(36).slice(2, 10);
-      await set(R('players/' + pid), {name: v, team: 0, at: serverTimestamp()});
-    }
-    PID = pid; localStorage.setItem('ws26_pid', pid); setTimeout(() => beat(true), 300);
-    entered = true; sessionStorage.setItem('ws26_in', '1');
+      await set(R('players/' + pid), {name: v, team: EDU ? Math.max(0, Number(team) || 0) : 0, at: serverTimestamp()});
+    } else if (EDU && Number(team) > 0 && Number((cur[pid] || {}).team) !== Number(team)) await set(R('players/' + pid + '/team'), Number(team));
+    relogFrom = '';
+    PID = pid; localStorage.setItem(SK + 'pid', pid); setTimeout(() => beat(true), 300);
+    entered = true; sessionStorage.setItem(SK + 'in', '1');
     L = newLocal(ST.round || ''); if (playLoaded) restoreLocal();
     screenKey = ''; render();
   }catch(e){
     if (msg) msg.textContent = '연결이 안 돼요. 와이파이를 확인하고 다시 눌러 주세요';
-    if (b){ b.disabled = false; b.textContent = v + ' · 들어가기'; }
+    if (b){ b.disabled = false; b.textContent = EDU ? eduLabel() : v + ' · 들어가기'; }
   }
 }
 window.__join = join;
@@ -1771,6 +1908,7 @@ function lobbyView(){
 
 // ── 게임 소개 (사회자가 게임을 열고 시작 전)
 const RULES = {
+  card: ['조마다 카드를 받아요 · 임금·복지·안전·고용·교육 5종을 2장씩 모으면 완성', '우리 조에 없는 카드가 꼭 있어요 · 다른 조와 1장 ↔ 1장으로 바꿔야 해요', '다른 조가 뭘 가졌는지는 안 보여요 · 직접 가서 물어보세요', '폰에서 상대 조 → 줄 카드 → 받을 카드 고르고 제안 · 상대 조 아무나 수락하면 바로 바뀌어요', '먼저 완성한 조부터 순위!'],
   invest: ['1980년 말로 돌아가요 · 팀마다 2,200만 원(은마아파트 34평 한 채 값)으로 시작', '아파트·주식·금·예금에 나눠 넣으면 10년 뒤 결과로 돈이 불어나요', '5번 반복해서 지금(2026년) 제일 부자인 팀이 승리 · 팀원 누구나 금액을 고칠 수 있어요'],
   telep: ['질문이 뜨면 각자 답을 써요 · 상의 금지!', '같은 답을 쓴 팀원이 많을수록 점수', '20초 안에 제출 · 마감 전까지 고칠 수 있어요'],
   ox: ['실제 판결이 문제예요. 1단계 징계 4문제 → 정답 공개 → 2단계 산재 5문제', '팀끼리 상의해서 문제마다 O / X · 앞뒤로 오가며 바꿀 수 있어요', '단계마다 한 문제씩 정답 공개 · 맞힌 문제 하나에 1점'],
@@ -1795,7 +1933,7 @@ const RULES = {
 function introView(){
   const g = ST.game, t = myTeam();
   const rules = (RULES[g]||[]).map((r,i) => `<div class="row"><span class="num">${i+1}</span><span style="flex:1">${esc(r)}</span></div>`).join('');
-  const teamLine = (['tug','tug5','piano','draw','bomb'].includes(g))
+  const teamLine = (['tug','tug5','piano','draw','bomb','card'].includes(g))
     ? (t ? `<div class="card center" style="border:2px solid ${teamColor(t)}"><div class="muted">우리 팀</div><div style="font-size:24px;font-weight:900">${esc(teamName(cfg,t))}</div></div>`
          : `<div class="card center muted">팀 배정 전이라 이번엔 관전해요</div>`)
     : '';
@@ -1889,6 +2027,82 @@ function tickTug5(){
 }
 
 // ── 눈치게임
+// ── 카드 교환
+const CD_OFF = 'background:var(--panel);color:var(--ivory);border:1px solid var(--line)';   // 안 고른 버튼
+const cardPhase = () => { const t = now(); return t < ST.startAt ? 'pre' : (t > ST.endAt ? 'end' : 'on'); };
+function cardKeyNow(){
+  const d = play || {}, t = myTeam(), offs = cardOffers(d).filter(o => Number(o.f) === t || Number(o.to) === t).map(o => o.id + o.st);
+  return ['card', ST.round, t, JSON.stringify(((d.hands || {})[cardKey(t)]) || 0), JSON.stringify(d.done || 0), offs.join(','), L.cdTo || 0, L.cdG == null ? '' : L.cdG, L.cdW == null ? '' : L.cdW, cardPhase(), asList((ST.cd || {}).teams).join(',')].join('|');
+}
+function cardTile(j, x, S){
+  const c = CARD_TYPES[j], st = x < S ? (S - x) + '장 부족' : (x > S ? (x - S) + '장 남음' : '딱 맞음');
+  const col = x < S ? 'var(--accent)' : (x > S ? '#A86A12' : '#1F8A70');
+  return `<div style="background:var(--panel);border:2px solid ${x < S ? 'var(--accent)' : 'var(--line)'};border-radius:14px;padding:8px 2px;text-align:center;min-width:0">
+    <div style="font-size:24px;line-height:1.1">${c.e}</div><div style="font-size:13px;font-weight:700">${c.n}</div>
+    <div style="font-size:26px;font-weight:900;line-height:1.1">${x}</div><div style="font-size:11px;font-weight:700;color:${col}">${st}</div></div>`;
+}
+function cardView(){
+  const d = play || {}, S = Number(d.S) || 2, t = myTeam(), teams = asList((ST.cd || {}).teams).map(Number), done = d.done || {}, ph = cardPhase();
+  const timer = `<div class="gl"><span class="muted">${S}세트 먼저 완성하기</span><span id="cdT" style="font-size:22px;font-weight:900;font-variant-numeric:tabular-nums">--:--</span></div>`;
+  if (!t || !teams.includes(t)) return `${timer}<div class="card center"><div style="font-size:20px;font-weight:900">구경 중</div><div class="muted" style="margin-top:4px">${TEAM_WORD}가 정해지지 않아서 이번엔 카드가 없어요</div></div>`;
+  const h = cardHand((d.hands || {})[cardKey(t)]), my = done[cardKey(t)], miss = cardMissing(h, S);
+  const head = my ? `<div class="banner" style="background:${teamColor(t)}">🏁 완성! ${my.o}번째</div><div class="muted center">우리 ${TEAM_WORD}는 교환이 끝났어요. 다른 ${TEAM_WORD}를 응원해 주세요</div>`
+    : `<div class="banner" style="background:${teamColor(t)};font-size:20px">${esc(teamName(cfg, t))} · ${S}세트까지 ${miss}장 더</div>`;
+  const tiles = `<div style="display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px">${h.map((x, j) => cardTile(j, x, S)).join('')}</div>`;
+  if (ph === 'end' && !my) return timer + head + tiles + `<div class="card center muted">시간 끝! 결과를 모으는 중이에요</div>`;
+  const offs = cardOffers(d), inc = offs.filter(o => Number(o.to) === t && o.st === 'open');
+  const incHtml = inc.map(o => { const can = h[o.w] > 0;
+    return `<div class="card" style="border:2px solid ${teamColor(Number(o.f))}"><div class="gl"><b style="color:${teamColor(Number(o.f))}">${esc(teamName(cfg, Number(o.f)))}의 제안</b><span class="muted">${esc(o.by || '')}</span></div>
+      <div style="font-size:17px;font-weight:900;margin:6px 0">${cardName(o.g)} 1장 줄게요<br>→ 우리 ${cardName(o.w)} 1장 주세요</div>
+      ${can ? '' : `<div style="color:var(--accent);font-weight:700;font-size:13px">우리 ${TEAM_WORD}엔 ${CARD_TYPES[o.w].n} 카드가 없어요</div>`}
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px"><button class="btn" data-cdacc="${o.id}" ${can && ph === 'on' ? '' : 'disabled'} style="background:var(--accent);color:#fff">수락</button><button class="btn" data-cdno="${o.id}" style="${CD_OFF}">거절</button></div></div>`; }).join('');
+  const mine = offs.filter(o => Number(o.f) === t && o.st !== 'cancel');
+  const stTxt = {open: '기다리는 중', done: '✅ 성사', no: '❌ 거절당함', fail: '⚠ 카드가 모자라 무산', void: '상대 ' + TEAM_WORD + ' 완성으로 무효'};
+  const sentHtml = mine.slice(-5).reverse().map(o => `<div class="row" style="font-size:14px"><span class="dot" style="background:${teamColor(Number(o.to))}"></span><span style="flex:1">${esc(teamName(cfg, Number(o.to)))} · ${cardName(o.g)} → ${cardName(o.w)}</span>
+      <span style="font-weight:700;${o.st === 'done' ? 'color:#1F8A70' : (o.st === 'open' ? '' : 'color:var(--sub)')}">${stTxt[o.st] || ''}</span>${o.st === 'open' ? `<button class="btn" data-cdcancel="${o.id}" style="${CD_OFF};width:auto;padding:6px 10px;margin-left:6px;font-size:12px">취소</button>` : ''}</div>`).join('');
+  let comp = '';
+  if (!my && ph === 'on'){
+    const to = L.cdTo || 0, g = L.cdG == null ? -1 : L.cdG, w = L.cdW == null ? -1 : L.cdW;
+    const pill = (attr, v, on, label, dis, col) => `<button class="btn" data-${attr}="${v}" ${dis ? 'disabled' : ''} style="padding:10px 2px;font-size:13px;line-height:1.3;${on ? 'background:' + (col || 'var(--ivory)') + ';color:#fff;box-shadow:inset 0 -4px 0 rgba(0,0,0,.25)' : CD_OFF}">${label}</button>`;
+    const others = teams.filter(x => x !== t);
+    const ok = to && g >= 0 && w >= 0 && g !== w && h[g] > 0;
+    comp = `<div class="card"><div class="sec-t">교환 제안하기</div>
+      <div class="muted" style="margin:2px 0 6px">1. 어느 ${TEAM_WORD}랑?</div><div style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px">${others.map(x => pill('cdto', x, to === x, esc(teamName(cfg, x)) + (done[cardKey(x)] ? '<br><small>완성</small>' : ''), !!done[cardKey(x)], teamColor(x))).join('')}</div>
+      <div class="muted" style="margin:10px 0 6px">2. 우리가 줄 카드</div><div style="display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px">${h.map((x, j) => pill('cdg', j, g === j, CARD_TYPES[j].e + '<br>' + CARD_TYPES[j].n, x < 1)).join('')}</div>
+      <div class="muted" style="margin:10px 0 6px">3. 받고 싶은 카드</div><div style="display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px">${h.map((x, j) => pill('cdw', j, w === j, CARD_TYPES[j].e + '<br>' + CARD_TYPES[j].n, j === g)).join('')}</div>
+      <button class="btn" id="cdSend" style="margin-top:10px;background:var(--accent);color:#fff" ${ok ? '' : 'disabled'}>${ok ? esc(teamName(cfg, to)) + '에 ' + cardName(g) + ' 주고 ' + cardName(w) + ' 받기' : '조와 카드를 골라 주세요'}</button></div>`;
+  }
+  return timer + head + tiles + incHtml + comp + (sentHtml ? `<div class="card"><div class="sec-t">우리가 보낸 제안</div>${sentHtml}</div>` : '');
+}
+function bindCard(){
+  const base = 'play/card/' + ST.round, t = myTeam(), by = (me() || {}).name || '';
+  document.querySelectorAll('[data-cdto]').forEach(b => b.onclick = () => { L.cdTo = Number(b.dataset.cdto); render(); });
+  document.querySelectorAll('[data-cdg]').forEach(b => b.onclick = () => { L.cdG = Number(b.dataset.cdg); if (L.cdW === L.cdG) L.cdW = null; render(); });
+  document.querySelectorAll('[data-cdw]').forEach(b => b.onclick = () => { L.cdW = Number(b.dataset.cdw); render(); });
+  const send = $('cdSend');
+  if (send) send.onclick = () => {
+    const to = L.cdTo, g = L.cdG, w = L.cdW; if (!to || g == null || w == null || cardPhase() !== 'on') return;
+    send.disabled = true;
+    const dup = cardOffers(play).some(o => o.st === 'open' && Number(o.f) === t && Number(o.to) === to && o.g === g && o.w === w);
+    if (!dup) push(R(base + '/offers'), {f: t, to, g, w, by, at: serverTimestamp(), st: 'open'});
+    L.cdG = null; L.cdW = null; render();
+  };
+  document.querySelectorAll('[data-cdacc]').forEach(b => b.onclick = () => {
+    b.disabled = true; const id = b.dataset.cdacc;
+    runTransaction(R(base), cur => cardAccept(cur, id, by, now())).catch(e => console.warn(e));
+  });
+  const close = (id, st) => runTransaction(R(base + '/offers/' + id), o => (o && o.st === 'open') ? Object.assign(o, {st, end: now(), by2: by}) : undefined).catch(e => console.warn(e));
+  document.querySelectorAll('[data-cdno]').forEach(b => b.onclick = () => { b.disabled = true; close(b.dataset.cdno, 'no'); });
+  document.querySelectorAll('[data-cdcancel]').forEach(b => b.onclick = () => { b.disabled = true; close(b.dataset.cdcancel, 'cancel'); });
+  // 새 제안이 들어오면 진동 (안드로이드)
+  const n = cardOffers(play).filter(o => Number(o.to) === t && o.st === 'open').length;
+  if (n > (L.cdInc || 0) && navigator.vibrate) try{ navigator.vibrate(120); }catch(e){}
+  L.cdInc = n;
+}
+function tickCard(){
+  const el = $('cdT'); if (el) el.textContent = now() < ST.startAt ? '준비' : mmss(ST.endAt - now());
+  if (!screenKey.includes('|' + cardPhase() + '|')) render();
+}
 function voteView(){
   const mine = (play||{})[PID] || {}, c = Number(mine.c) || 0, etcOpen = !!L.vEtc || c === VOTE_ETC;
   const opt = (i, label) => { const sel = c === i && !(L.vEtc && i !== VOTE_ETC);
@@ -2737,6 +2951,11 @@ function resultView(){
              : `<div class="banner" style="background:var(--ivory)">무승부!</div>`) +
       `<div class="card"><div class="row"><span class="dot" style="background:${teamColor(res.a)}"></span><span style="flex:1;font-weight:700">${esc(teamName(cfg,res.a))}</span><span class="muted">평균 ${Number(res.avgA).toFixed(1)}회 · 합계 ${res.sumA}</span></div>
       <div class="row"><span class="dot" style="background:${teamColor(res.b)}"></span><span style="flex:1;font-weight:700">${esc(teamName(cfg,res.b))}</span><span class="muted">평균 ${Number(res.avgB).toFixed(1)}회 · 합계 ${res.sumB}</span></div></div>`;
+  } else if (res.kind === 'card'){
+    const rows = asList(res.rows), w = rows[0], mine = rows.find(x => x.team === myTeam());
+    body = `<div class="banner" style="background:${w ? teamColor(w.team) : 'var(--ivory)'}">${w ? esc(teamName(cfg, w.team)) + (w.done ? ' 1등 완성!' : ' 1등!') : '결과 없음'}</div>
+      ${mine ? `<div class="center" style="font-weight:900">우리 ${TEAM_WORD} ${mine.rank}등 · ${esc(cardRowText(mine, Number(res.S) || 2))}</div>` : ''}
+      <div class="card">${cardResultHtml(res, cfg, 16, 'px', myTeam())}</div><div class="muted center">교환 ${Number(res.n) || 0}번</div>`;
   } else if (res.kind === 'vote'){
     const rows = voteList(res.rows), top = Math.max(0, ...rows.map(r => Number(r.n) || 0)), wins = rows.filter(r => top > 0 && Number(r.n) === top);
     body = `<div class="banner" style="background:var(--accent)">${wins.length ? wins.map(r => esc(r.label)).join(' · ') + (wins.length > 1 ? ' 동률!' : '!') : '투표 없음'}</div><div class="card">${voteResultHtml(res, 16, 'px')}</div>`;
@@ -2808,6 +3027,7 @@ function tick(){
   else if (ST.game === 'ox') tickOx();
   else if (ST.game === 'minor') tickMinor();
   else if (ST.game === 'chicken') tickChicken();
+  else if (ST.game === 'card') tickCard();
 }
 setInterval(tick, 100);
 </script>

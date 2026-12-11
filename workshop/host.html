@@ -104,21 +104,25 @@ const app = getApps().length ? getApp() : initializeApp(firebaseConfig);
 const db = getDatabase(app);
 
 // ===== 공통 (host / index / board 동일) =====
-const ROOT = 'workshop_2026';
-const TEAM_COLORS = {1:'#C8452A',2:'#1A6BB8',3:'#A86A12',4:'#1F8A70',5:'#6D4AB8'};
-const DEFAULT_TEAM_NAMES = {1:'1팀',2:'2팀',3:'3팀',4:'4팀',5:'5팀'};
+const EDU = /*__EDU__*/false;   // 교육용(edu/) 빌드에서 true: 이름·조 입력 입장, 방 뽑기 없음, 데이터 칸 따로
+const ROOT = EDU ? 'edu_2026' : 'workshop_2026';
+const SK = EDU ? 'ed26_' : 'ws26_';   // 폰 저장 키 (같은 주소 아래라 워크숍과 안 섞이게)
+const TEAM_COLORS = {1:'#C8452A',2:'#1A6BB8',3:'#A86A12',4:'#1F8A70',5:'#6D4AB8',6:'#B5476E',7:'#3B7A9E',8:'#7A6A2E'};
+const TEAM_WORD = EDU ? '조' : '팀';
+const DEFAULT_TEAM_NAMES = {1:'1'+TEAM_WORD,2:'2'+TEAM_WORD,3:'3'+TEAM_WORD,4:'4'+TEAM_WORD,5:'5'+TEAM_WORD,6:'6'+TEAM_WORD,7:'7'+TEAM_WORD,8:'8'+TEAM_WORD};
+const TEAM_MAX = EDU ? 8 : 5;
 const NUNCHI_WINDOW = 300;   // ms 안에 같이 누르면 동시
 const MUGUNG_GRACE = 250;    // 빨간불 받은 직후 봐주는 시간(ms)
 const TUG_SECONDS = 10;
 const COUNTDOWN_MS = 3500;
-const GAME_TITLES = {vote:'투표', lobby:'대기', room:'랜덤 숙소 배정', tug:'폰 줄다리기', tug5:'다 같이 줄다리기', nunchi:'눈치게임', mugung:'무궁화 꽃이 피었습니다',
+const GAME_TITLES = {card:'카드 교환', vote:'투표', lobby:'대기', room:'랜덤 숙소 배정', tug:'폰 줄다리기', tug5:'다 같이 줄다리기', nunchi:'눈치게임', mugung:'무궁화 꽃이 피었습니다',
   ennea:'에니어그램 팀 짜기', bal:'밸런스 팀 짜기', piano:'인간 피아노', draw:'릴레이 캐치마인드', bomb:'폭탄 해체', t10:'10초 맞히기', end:'최종 순위 발표', minor:'소수파 생존', chicken:'풍선 불기', telep:'텔레파시', order:'순서 맞히기', ox:'노동법 O/X', numq:'숫자 감 잡기', clue:'단서 추리', invest:'타임머신 투자'};
-const PLAY_GAMES = ['vote','bal','ennea','tug','tug5','nunchi','mugung','piano','draw','bomb','t10','minor','chicken','telep','order','numq','clue','invest','ox'];
+const PLAY_GAMES = ['card','vote','bal','ennea','tug','tug5','nunchi','mugung','piano','draw','bomb','t10','minor','chicken','telep','order','numq','clue','invest','ox'];
 
 function esc(t){ return String(t==null?'':t).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
 function teamName(cfg, t){ return (cfg && cfg.teamNames && cfg.teamNames[t]) || DEFAULT_TEAM_NAMES[t] || '미배정'; }
 function teamColor(t){ return TEAM_COLORS[t] || '#2C4176'; }
-function teamCount(cfg){ const n = cfg && Number(cfg.teamCount); return (n===3 || n===4) ? n : 5; }   // 기본 5팀 (15명이면 3명씩)
+function teamCount(cfg){ const n = cfg && Number(cfg.teamCount); return (n >= (EDU ? 2 : 3) && n <= TEAM_MAX) ? n : 5; }   // 기본 5팀 (15명이면 3명씩)
 function teamList(cfg){ const n = teamCount(cfg); const a=[]; for(let i=1;i<=n;i++) a.push(i); return a; }
 // 줄임 직책 → 넓은 화면에 쓰는 풀네임 (데이터·좁은 화면은 줄임말 그대로)
 const ROLE_FULL = {'수석':'수석부위원장', '손課':'손혜석과장', '사무長':'사무처장', '기획長':'기획처장', '대협長':'대외협력본부장', '총무':'총무국장', '조직':'조직쟁의실장', '기획':'기획국장', '정책':'정책국장', '복지':'복지국장', '산안':'산안국장', '교문':'교문국장', '홍部':'홍수정부장', '김次':'김종찬차장', '이課':'이경현과장'};
@@ -1359,6 +1363,109 @@ function oxRevealHtml(v, k, cfg, myT, opt){
       <span class="muted">${a ? (a === 'o' ? 'O' : 'X') : '안 고름'}</span><span style="width:2em;text-align:center">${a ? (a === it.ans ? '⭕' : '❌') : '➖'}</span><b style="width:3.2em;text-align:right">${oxBase(v, t) + oxScoreUpTo(res[t], ids, k + 1)}점</b></div>`; }).join('')}</div>`;
 }
 
+// ───────── 카드 교환: 조마다 5종 카드를 나눠 주고, 1장 ↔ 1장 교환으로 종류별 S장씩(S세트) 모으기
+// 전체 카드는 모든 조가 딱 S세트씩 만들 수 있는 만큼만 있음. 조마다 아예 없는 종류가 있어서 혼자서는 못 끝냄
+const CARD_TYPES = [
+  {n: '임금', e: '💰', c: '#C8452A'}, {n: '복지', e: '🎁', c: '#6D4AB8'}, {n: '안전', e: '⛑️', c: '#A86A12'},
+  {n: '고용', e: '🤝', c: '#1F8A70'}, {n: '교육', e: '📚', c: '#1A6BB8'}
+];
+const CARD_K = CARD_TYPES.length;
+// 한 조가 받는 카드 모양 (합 = 5 × S). 마지막 0 = 아예 없는 종류
+const CARD_PATTERNS = {
+  2: [[4, 3, 2, 1, 0], [4, 4, 1, 1, 0], [3, 3, 2, 2, 0], [5, 2, 2, 1, 0], [4, 2, 2, 2, 0]],
+  3: [[6, 4, 3, 2, 0], [5, 5, 3, 2, 0], [6, 5, 2, 2, 0], [5, 4, 4, 2, 0], [4, 4, 4, 3, 0]]
+};
+function cardHand(v){ const a = []; for (let j = 0; j < CARD_K; j++) a.push(Number((v || {})[j]) || 0); return a; }
+function cardDoneHand(h, S){ return cardHand(h).every(x => x >= S); }
+function cardSets(h, S){ return Math.min(S, Math.min(...cardHand(h))); }
+function cardMissing(h, S){ return cardHand(h).reduce((s, x) => s + Math.max(0, S - x), 0); }
+const cardKey = t => 't' + t;   // 조 번호를 그대로 키로 쓰면 데이터베이스가 배열로 바꿔 버려서 글자를 붙임
+function mmss(ms){ const s = Math.max(0, Math.ceil(ms / 1000)); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); }
+function cardName(j){ const c = CARD_TYPES[j]; return c ? c.e + ' ' + c.n : ''; }
+
+// teams: 조 번호 배열 · S: 세트 수(2 또는 3) → {조: [종류별 장수]}
+function cardDeal(teams, S, rnd){
+  rnd = rnd || Math.random;
+  const T = teams.length, need = T * S, pats = CARD_PATTERNS[S] || CARD_PATTERNS[2];
+  const pick = a => a[Math.floor(rnd() * a.length)];
+  for (let tries = 0; tries < 400; tries++){
+    const perm = [0, 1, 2, 3, 4];
+    for (let i = perm.length - 1; i > 0; i--){ const k = Math.floor(rnd() * (i + 1)); [perm[i], perm[k]] = [perm[k], perm[i]]; }
+    const off = Math.floor(rnd() * CARD_K);
+    const H = teams.map((t, i) => { const p = pick(pats), h = [0, 0, 0, 0, 0]; for (let j = 0; j < CARD_K; j++) h[perm[(j + i + off) % CARD_K]] = p[j]; return h; });
+    // 종류별 합계를 T × S로 맞춤: 한 조 안에서 넘치는 종류 1장을 모자라는 종류 1장으로 바꿈 (조별 장수는 그대로)
+    let ok = true;
+    for (let guard = 0; guard < 300; guard++){
+      const tot = [0, 1, 2, 3, 4].map(j => H.reduce((s, h) => s + h[j], 0));
+      const over = tot.map((x, j) => x > need ? j : -1).filter(j => j >= 0), under = tot.map((x, j) => x < need ? j : -1).filter(j => j >= 0);
+      if (!over.length) break;
+      const o = pick(over), u = pick(under);
+      // 고를 조: o를 넉넉히(S 넘게) 가진 조 우선, 바꾼 뒤에도 아예 없는 종류가 남아 있어야 함
+      const cand = H.map((h, i) => i).filter(i => H[i][o] > 0 && (H[i][u] > 0 || H[i].filter(x => x === 0).length > 1));
+      if (!cand.length){ ok = false; break; }
+      const best = cand.filter(i => H[i][o] > S), pool = best.length ? best : cand;
+      const i = pick(pool); H[i][o]--; H[i][u]++;
+    }
+    if (!ok) continue;
+    const tot = [0, 1, 2, 3, 4].map(j => H.reduce((s, h) => s + h[j], 0));
+    if (tot.some(x => x !== need)) continue;
+    if (H.some(h => !h.includes(0) || h.every(x => x >= S))) continue;
+    const out = {}; teams.forEach((t, i) => out[cardKey(t)] = H[i]); return out;
+  }
+  // 거의 안 일어나지만, 맞추지 못하면 단순 회전 배치
+  const out = {}; teams.forEach((t, i) => { const h = [0, 0, 0, 0, 0]; for (let j = 0; j < CARD_K; j++) h[(j + i) % CARD_K] = pats[0][j]; out[cardKey(t)] = h; }); return out;
+}
+
+function cardOffers(d){ const o = (d && d.offers) || {}; return Object.keys(o).map(id => Object.assign({id}, o[id])).sort((a, b) => (Number(a.at) || 0) - (Number(b.at) || 0)); }
+// 교환 수락: 카드 노드 전체를 받아 바꾼 값을 돌려줌 (트랜잭션 안에서 씀). 못 하면 이유를 달아 돌려줌
+function cardAccept(d, id, by, tnow){
+  if (!d) return d;
+  const o = d.offers && d.offers[id]; if (!o || o.st !== 'open') return;   // 이미 처리됨 → 그만둠
+  const S = Number(d.S) || 2, H = d.hands || {}, done = d.done || {};
+  const A = cardHand(H[cardKey(o.f)]), B = cardHand(H[cardKey(o.to)]);
+  if (done[cardKey(o.f)] || done[cardKey(o.to)]){ o.st = 'void'; return d; }
+  if (A[o.g] < 1 || B[o.w] < 1){ o.st = 'fail'; o.why = A[o.g] < 1 ? 'f' : 'to'; o.end = tnow; return d; }
+  A[o.g]--; B[o.g]++; B[o.w]--; A[o.w]++;
+  H[cardKey(o.f)] = A; H[cardKey(o.to)] = B; d.hands = H;
+  o.st = 'done'; o.ok = by || ''; o.end = tnow;
+  d.n = (Number(d.n) || 0) + 1;
+  const base = Object.keys(done).filter(x => done[x]).length + 1;   // 한 번의 교환으로 두 조가 같이 끝나면 공동 순번
+  [o.f, o.to].forEach(t => {
+    const k = cardKey(t);
+    if (!done[k] && cardDoneHand(H[k], S)){
+      done[k] = {o: base, at: tnow};
+      Object.keys(d.offers).forEach(id => { const x = d.offers[id]; if (x.st === 'open' && (Number(x.f) === Number(t) || Number(x.to) === Number(t))) x.st = 'void'; });
+    }
+  });
+  d.done = done;
+  return d;
+}
+// 순위: 먼저 완성한 순서 → 완성한 세트 수 → 모자란 카드 수(적을수록 위)
+function cardRank(d, teams){
+  const S = Number((d || {}).S) || 2, H = (d || {}).hands || {}, done = (d || {}).done || {}, offs = cardOffers(d).filter(o => o.st === 'done');
+  const rows = teams.map(t => {
+    const mine = offs.filter(o => Number(o.f) === t || Number(o.to) === t);
+    const partners = new Set(mine.map(o => Number(o.f) === t ? Number(o.to) : Number(o.f)));
+    const k = cardKey(t), dn = done[k] ? Number(done[k].o) || 0 : 0;
+    return {team: t, done: dn, at: done[k] ? Number(done[k].at) || 0 : 0, sets: cardSets(H[k], S), missing: cardMissing(H[k], S), trades: mine.length, partners: partners.size};
+  });
+  const key = r => [r.done ? 0 : 1, r.done || 0, -r.sets, r.missing];
+  rows.sort((a, b) => { const x = key(a), y = key(b); for (let i = 0; i < x.length; i++) if (x[i] !== y[i]) return x[i] - y[i]; return a.team - b.team; });
+  let rank = 0, prev = '';
+  rows.forEach((r, i) => { const k = key(r).join(','); if (k !== prev){ rank = i + 1; prev = k; } r.rank = rank; });
+  return rows;
+}
+function cardRowText(r, S){ return r.done ? r.done + '번째 완성' : r.sets + ' / ' + S + '세트 · ' + r.missing + '장 모자람'; }
+// 결과 표 (참가자 · 사회자 · 큰 화면 공용). u = 글자 단위 'px' 또는 'vh', k = 배율
+function cardResultHtml(res, cfg, k, u, myT){
+  const S = Number(res.S) || 2, f = x => (x * k) + u;
+  return asList(res.rows).map(r => `<div style="display:flex;align-items:center;gap:${f(.6)};padding:${f(.45)} 0;border-bottom:1px solid var(--line)${Number(myT) === r.team ? ';box-shadow:inset 4px 0 0 var(--accent);padding-left:' + f(.5) : ''}">
+      <span style="flex:none;width:${f(1.6)};font-weight:900;font-size:${f(1.2)};color:var(--gold)">${r.rank}</span>
+      <span style="flex:none;width:${f(.6)};height:${f(.6)};border-radius:50%;background:${teamColor(r.team)}"></span>
+      <span style="flex:1;min-width:0;font-weight:900;font-size:${f(1)};white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(teamName(cfg, r.team))}</span>
+      <span style="flex:none;text-align:right;font-size:${f(.85)}"><b>${r.done ? '🏁 ' : ''}${esc(cardRowText(r, S))}</b><br><span style="opacity:.65">교환 ${r.trades}번 · ${r.partners}개 조와</span></span></div>`).join('');
+}
+
 // 비밀번호는 해시로만 들어 있어요 (바꾸려면 새 비밀번호의 SHA-256 값으로 교체)
 const HOST_HASH = 'e21651bcd4fce649dd14355c92bedfee270ff7e64154f6b142b173f25c32cd36';
 
@@ -1384,7 +1491,7 @@ function presTick(){
 let RAW = {game:'lobby'}, menuForce = true, roomSetup = false, advBusy = false, pkPending = null;
 const FLOW = ['bal','tug5','ox','t10','invest','order','mugung'];   // 추천 순서 (메뉴 맨 위 카드에만 씀)
 function effState(){
-  if ((RAW.game || 'lobby') === 'lobby' && !menuForce && !PK.done(ROOMD, now(), 15000)) return {game:'room', phase:'live', round:'auto'};
+  if (!EDU && (RAW.game || 'lobby') === 'lobby' && !menuForce && !PK.done(ROOMD, now(), 15000)) return {game:'room', phase:'live', round:'auto'};
   return RAW;
 }
 function syncState(){
@@ -1402,7 +1509,7 @@ async function sha256(s){
 }
 async function tryKey(){
   const v = $('keyIn').value;
-  if ((await sha256(v)) === HOST_HASH){ sessionStorage.setItem('ws26_host','1'); openConsole(); }
+  if ((await sha256(v)) === HOST_HASH){ sessionStorage.setItem(SK + 'host','1'); openConsole(); }
   else $('keyMsg').textContent = '비밀번호가 달라요';
 }
 $('keyBtn').onclick = tryKey;
@@ -1434,7 +1541,7 @@ function syncPlay(){
   if (key === playKey) return;
   if (playUnsub){ playUnsub(); playUnsub = null; }
   playKey = key; play = {};
-  if (key) playUnsub = onValue(R('play/' + key), s => { play = s.val() || {}; tick(); });
+  if (key) playUnsub = onValue(R('play/' + key), s => { play = s.val() || {}; if (ST.game === 'card') render(); tick(); });
 }
 
 // ── 상태 쓰기
@@ -1465,7 +1572,7 @@ function keyNow(){
   if (g === 'lobby') return (roomSetup ? 'roomsetup|' + JSON.stringify(ROOMD.rooms || 0) : 'menu|') + JSON.stringify(cfg.teamCount||5) + (ROOMD.rooms ? 'r' : '') + PK.done(ROOMD, now(), 0);
   if (g === 'room') return ['room', roomDone() ? 'done' : 'play'].join('|');
   return ['run', g, ST.phase, ST.round, JSON.stringify(ST.result||null), JSON.stringify([players, cfg]), JSON.stringify(pts), mugGoal, mugManual, !!ST.manual,
-    enMode, pianoLen, drawTeam, drawWord, drawSecs, bombSecs, minorIdx, JSON.stringify(tqIdx), JSON.stringify(ST.tally||0), ST.inv ? ST.inv.r + ':' + ST.inv.step + JSON.stringify(ST.inv.cash||0) : '-', ST.q ? ST.q.n + ':' + !!ST.q.closed : '-', ST.ck ? ST.ck.n + ':' + !!ST.ck.done : '-', ST.ox ? ST.ox.step + ':' + ST.ox.rv : '-', ST.tg ? ST.tg.n + ':' + !!ST.tg.done : '-', ST.tt ? ST.tt.n + ':' + !!ST.tt.done : '-', ST.ev ? 'ev' + ST.ev.step + JSON.stringify(scores) : '-', asList(ST.alive).length].join('|');
+    enMode, pianoLen, drawTeam, drawWord, drawSecs, bombSecs, minorIdx, JSON.stringify(tqIdx), JSON.stringify(ST.tally||0), ST.inv ? ST.inv.r + ':' + ST.inv.step + JSON.stringify(ST.inv.cash||0) : '-', ST.q ? ST.q.n + ':' + !!ST.q.closed : '-', ST.ck ? ST.ck.n + ':' + !!ST.ck.done : '-', ST.ox ? ST.ox.step + ':' + ST.ox.rv : '-', ST.tg ? ST.tg.n + ':' + !!ST.tg.done : '-', ST.tt ? ST.tt.n + ':' + !!ST.tt.done : '-', ST.ev ? 'ev' + ST.ev.step + JSON.stringify(scores) : '-', asList(ST.alive).length, ST.game === 'card' ? cardS + ':' + cardMin + ':' + ST.endAt + JSON.stringify(play) : '-'].join('|');
 }
 // ── 진행 메모: 게임마다 사회자가 할 말과 순서 (시작 전에는 펼쳐져 있고, 진행 중에는 접혀 있음)
 const HOST_GUIDE = {
@@ -1504,6 +1611,9 @@ const HOST_GUIDE = {
   invest: {time: '15분 · 5라운드', say: '1980년 말로 돌아갑니다. 팀마다 은마아파트 한 채 값 2,200만 원이 있습니다. 어디에 넣으시겠습니까?',
     steps: ['라운드마다 그해 뉴스를 읽어 주세요. 그게 힌트예요', '2분 동안 팀이 상의해서 나눠 넣어요. 금액(✎)을 눌러 직접 적거나 +/− 버튼으로. 모자라면 「30초 더」', '「지금 마감 · 결과 공개」 → 자산마다 왜 올랐는지 한 줄 설명이 같이 떠요. 읽어 주고 → 「다음 시대로」. 5라운드 뒤 제일 부자인 팀이 1등'],
     note: '숫자를 따지면: 배수는 그해 12월 31일 종가에서 다음 구간 종가까지(마지막은 2026년 11월 30일), 원화 기준, 세금·배당 제외예요. 아파트는 은마 34평이고 1990년 값만 앞뒤 해 시세로 잡은 추정이에요. 마감하면 되돌릴 수 없으니 마감 전에 "다 넣었죠?" 확인하세요.'},
+  card: {time: '10분쯤', say: '조마다 카드 10장을 받았습니다. 임금·복지·안전·고용·교육 5종을 2장씩 모으면 완성! 우리 조에 없는 카드가 꼭 있어서, 다른 조와 1장씩 바꿔야만 완성할 수 있어요. 다른 조가 뭘 가졌는지는 폰에 안 나오니 직접 가서 물어보세요. 먼저 완성한 순서대로 순위!',
+    steps: ['조 수와 사람을 「팀·인원」에서 확인하고 「시작」 (조원이 있는 조에만 카드가 가요)', '폰에서 상대 조 → 줄 카드 → 받을 카드를 골라 제안, 상대 조 아무나 수락하면 바로 바뀌어요', '완성한 조가 생기면 큰 화면에 순번이 떠요. 시간이 다 되거나 모든 조가 완성하면 자동으로 끝나요', '결과를 읽어 주고 「점수 반영」'],
+    note: '카드는 모든 조가 딱 2세트씩 만들 수 있는 만큼만 있어요. 쥐고 안 내놓는 조가 있으면 다른 조가 못 끝내요. 사회자 화면에는 조별 카드가 다 보이니 막힌 조에 힌트를 줘도 돼요.'},
   t10: {time: '4분 · 세 판', say: '속으로 세다가 딱 10초에 누르세요. 세 판 하는데 시계가 4초, 3초, 2초까지만 보입니다. 세 판 오차를 더해서 가장 작은 사람이 1등!',
     steps: ['「시작」을 누르면 3초 뒤 다 같이 시작해요. 전원이 누르면 판이 자동으로 끝나요', '판 결과(이번 기록과 오차 합계)를 읽어 주고 「2판 시작」 「3판 시작」을 눌러요', '3판이 끝나면 오차 합계 순으로 최종 순위 → 「점수 반영」'],
     note: '개인전이라 개인 MVP 점수에만 들어가고 팀 점수는 안 바뀌어요. 안 누른 판은 오차 10초로 쳐요.'},
@@ -1533,6 +1643,7 @@ function build(){
   if (g === 'tug') return tugPanel() + back;
   if (g === 'tug5') return tug5Panel() + back;
   if (g === 'vote') return votePanel() + back;
+  if (g === 'card') return cardPanel() + back;
   if (g === 'nunchi') return nunchiPanel() + back;
   if (g === 'mugung') return mugungPanel() + back;
   if (g === 'ennea') return enneaPanel() + back;
@@ -1594,6 +1705,11 @@ async function act(a, d){
     case 'ptsDn': pts[d.g] = Math.max(1, pts[d.g] - 1); render(); break;
     case 'apply': applyResult(); break;
     case 'voteStart': startVote(); break;
+    case 'cardS': cardS = Number(d.v); render(); break;
+    case 'cardMin': cardMin = Number(d.v); render(); break;
+    case 'cardStart': startCard(); break;
+    case 'cardEnd': finalizeCard(); break;
+    case 'cardPlus': if (ST.game === 'card' && ST.phase === 'live') update(R('state'), {endAt: Number(ST.endAt) + 60000}); break;
     case 'voteEnd': finalizeVote(); break;
     case 'nunchiStart': startNunchi(); break;
     case 'nunchiEnd': finalizeNunchi(); break;
@@ -1677,7 +1793,39 @@ function menuItem(title, desc, g, ready){
     ? `<button class="item" data-act="open" data-g="${g}"><span style="flex:1"><span class="t">${title}</span><span class="d">${desc}</span></span><span class="pill">열기</span></button>`
     : `<div class="item" style="opacity:.6"><span style="flex:1"><span class="t">${title}</span><span class="d">${desc}</span></span><span class="pill off">준비 중</span></div>`;
 }
+function teamCountBtns(n){
+  if (!EDU) return `<div class="grid3">${[3, 4, 5].map(v => `<button class="btn ${n === v ? '' : 'ghost'}" data-act="teamCount" data-v="${v}">${v}팀</button>`).join('')}</div>`;
+  const a = []; for (let v = 2; v <= TEAM_MAX; v++) a.push(`<button class="btn ${n === v ? '' : 'ghost'}" data-act="teamCount" data-v="${v}">${v}${TEAM_WORD}</button>`);
+  return `<div style="display:grid;grid-template-columns:repeat(4,1fr);gap:8px">${a.join('')}</div>`;
+}
+// 교육용 메뉴: 방 뽑기·투표 없음, 카드 교환이 맨 앞
+function eduMenuView(){
+  const n = Object.keys(players).length, un = Object.values(players).filter(p => !Number(p.team)).length;
+  return `${un ? `<div class="card muted" style="color:var(--gold)">조가 안 정해진 사람이 ${un}명 있어요. 조별 게임 전에 「팀·인원」 탭에서 정해 주세요.</div>` : ''}
+  <div class="card muted">입장 주소: <b>knewu.github.io/Knewu/edu</b> · 이름과 조를 직접 골라 들어와요. 조 수는 「팀·인원」 탭에서 바꿔요.</div>
+  <div><div class="sec-t">얼음 깨기</div>
+    ${menuItem('카드 교환', '5종 카드 · 다른 조와 1장 ↔ 1장 · 2세트 먼저 완성 · 10분', 'card', true)}</div>
+  <div><div class="sec-t">조별 게임</div>
+    ${menuItem('다 같이 줄다리기', '모든 조가 동시에 · 세 판(기본 → 릴레이 → 깜깜이)', 'tug5', true)}
+    ${menuItem('노동법 O/X', '실제 판결 · 1단계 징계 4문제 → 2단계 산재 5문제 · 15분쯤', 'ox', true)}
+    ${menuItem('순서 맞히기', '조합 역사 5개를 조가 상의해서 줄 세우기 · 3문제', 'order', true)}
+    ${menuItem('타임머신 투자', '1980년으로 돌아가 아파트 한 채 값 굴리기 · 5라운드 · 15분쯤', 'invest', true)}
+    ${menuItem('숫자 감 잡기', '조합 역사 숫자 · 가장 가까운 조', 'numq', true)}
+    ${menuItem('단서 추리', '단서가 하나씩 · 빨리 맞힐수록 큰 점수', 'clue', true)}
+    ${menuItem('릴레이 캐치마인드', '이어 그리기 · 다른 조가 맞히기', 'draw', true)}</div>
+  <div><div class="sec-t">개인전</div>
+    ${menuItem('10초 맞히기', '감으로 10.00초에 멈추기 · 세 판', 't10', true)}
+    ${menuItem('무궁화 꽃이 피었습니다', '초록엔 연타, 빨강엔 멈춤 · 세 판', 'mugung', true)}
+    ${menuItem('풍선 불기', '버틸수록 점수 · 터지면 0점 · 3판', 'chicken', true)}
+    ${menuItem('눈치게임', '1부터 차례로 · 겹치면 둘 다 탈락', 'nunchi', true)}</div>
+  <div><div class="sec-t">조를 새로 짤 때만</div>
+    ${menuItem('밸런스 팀 짜기', '둘 중 하나 22문항 → 답이 겹치는 사람끼리 조를 새로 짬 (지금 조가 바뀌어요)', 'bal', true)}</div>
+  <div><div class="sec-t">끝내기</div>
+    <button class="btn" data-act="endOpen" style="background:#1A2332;color:#fff">게임을 종료하겠습니다 · 최종 순위 발표</button></div>
+  <div class="muted">참가자 ${n}명 접속 중</div>`;
+}
 function menuView(){
+  if (EDU) return eduMenuView();
   const n = Object.keys(players).length;
   const unassigned = Object.values(players).filter(p => !Number(p.team)).length;
   const warn = unassigned ? `<div class="card muted" style="color:var(--gold)">팀이 안 정해진 사람이 ${unassigned}명 있어요. 팀전 전에 「팀·인원」 탭에서 배정해 주세요.</div>` : '';
@@ -1890,6 +2038,68 @@ async function finalizeTug(){
   }catch(e){ finalizing = false; console.warn(e); }
 }
 
+// ── 카드 교환
+let cardS = 2, cardMin = 10;
+function cardTeamsNow(){ return teamList(cfg).filter(t => teamMembers(players, t).length); }
+function cardHandHtml(h, S, big){
+  return cardHand(h).map((x, j) => `<span style="flex:1;text-align:center;padding:4px 0;border-radius:8px;background:${x < S ? '#FBEBEB' : (x > S ? '#F9EEDA' : '#E5F4E4')};font-size:${big ? 15 : 13}px;font-weight:700">${CARD_TYPES[j].e}${x}</span>`).join('');
+}
+function cardPanel(){
+  const d = play || {}, S = Number(d.S) || cardS;
+  if (ST.phase === 'live'){
+    const teams = asList((ST.cd || {}).teams).map(Number), done = d.done || {}, H = d.hands || {};
+    const rows = teams.map(t => { const k = cardKey(t), dn = done[k];
+      return `<div style="padding:8px 0;border-bottom:1px solid var(--line)"><div class="gl"><span style="color:${teamColor(t)};font-weight:900">${esc(teamName(cfg, t))}</span><span class="muted">${dn ? '🏁 ' + dn.o + '번째 완성' : cardMissing(H[k], S) + '장 모자람'}</span></div>
+        <div style="display:flex;gap:4px;margin-top:4px">${cardHandHtml(H[k], S)}</div></div>`; }).join('');
+    const log = cardOffers(d).filter(o => o.st === 'done').slice(-8).reverse().map(o => `<div class="muted" style="font-size:13px">${esc(teamName(cfg, Number(o.f)))} ${cardName(o.g)} ↔ ${esc(teamName(cfg, Number(o.to)))} ${cardName(o.w)}</div>`).join('');
+    const open = cardOffers(d).filter(o => o.st === 'open').length;
+    return `<div class="card"><div class="gl"><span style="color:var(--gold)">교환 중</span><span class="muted">교환 ${Number(d.n) || 0}번 · 대기 중인 제안 ${open}개</span></div><div class="big" id="hcTime">--:--</div></div>
+      <div class="grid2"><button class="btn ghost" data-act="cardPlus">+1분</button><button class="btn main" data-act="cardEnd">지금 끝내기</button></div>
+      <div class="card"><div class="sec-t">${TEAM_WORD}별 카드 (사회자만 보여요) · 초록 = 딱 맞음, 빨강 = 모자람, 노랑 = 남음</div>${rows}</div>
+      ${log ? `<div class="card"><div class="sec-t">최근 교환</div>${log}</div>` : ''}`;
+  }
+  if (ST.phase === 'result'){
+    const r = ST.result || {};
+    return `<div class="card"><div class="sec-t">결과 · 교환 ${Number(r.n) || 0}번</div>${cardResultHtml(r, cfg, 15, 'px')}</div>
+      ${applyBtn('점수 반영: 1·2·3등 +3 / +2 / +1 (' + TEAM_WORD + ' 점수)')}
+      <button class="btn ghost" data-act="cardStart">한 판 더 (카드 새로 나눠 줌)</button>`;
+  }
+  const teams = cardTeamsNow(), un = Object.keys(players).filter(p => !Number(players[p].team)).length;
+  const opt = (act, v, cur, label) => `<button class="btn ${cur === v ? '' : 'ghost'}" data-act="${act}" data-v="${v}">${label}</button>`;
+  return `<div class="card"><div style="font-size:20px;font-weight:900">카드 교환</div>
+      <div class="muted" style="margin-top:4px">${TEAM_WORD}마다 5종 카드를 받아요. 우리 ${TEAM_WORD}에 없는 카드가 꼭 있어서 다른 ${TEAM_WORD}와 1장 ↔ 1장으로 바꿔야만 완성돼요. 먼저 완성한 순서대로 순위.</div></div>
+    <div class="card"><div class="sec-t">모을 세트</div><div class="grid2">${opt('cardS', 2, cardS, '2세트 · ' + TEAM_WORD + '마다 10장')}${opt('cardS', 3, cardS, '3세트 · 15장')}</div></div>
+    <div class="card"><div class="sec-t">시간</div><div class="grid4" style="display:grid;grid-template-columns:repeat(4,1fr);gap:8px">${[8, 10, 12, 15].map(m => opt('cardMin', m, cardMin, m + '분')).join('')}</div></div>
+    <div class="card"><div class="sec-t">카드 받을 ${TEAM_WORD} ${teams.length}개</div><div style="font-weight:700">${teams.map(t => esc(teamName(cfg, t)) + ' ' + teamMembers(players, t).length + '명').join(' · ') || '없음'}</div>
+      ${un ? `<div class="muted" style="margin-top:6px;color:var(--accent)">${TEAM_WORD}가 안 정해진 ${un}명은 구경만 해요. 「팀·인원」에서 정해 주세요.</div>` : ''}</div>
+    <button class="btn main" data-act="cardStart" ${teams.length >= 2 ? '' : 'disabled'}>${teams.length >= 2 ? '카드 나눠 주고 시작' : TEAM_WORD + '가 2개 이상 있어야 해요'}</button>`;
+}
+async function startCard(){
+  const teams = cardTeamsNow();
+  if (teams.length < 2) return alert(TEAM_WORD + '가 2개 이상 있어야 해요');
+  const r = newRound(), S = cardS, hands = cardDeal(teams, S);
+  await set(R('play/card/' + r), {S, hands, teams});
+  const startAt = now() + COUNTDOWN_MS;
+  await setState({game: 'card', phase: 'live', round: r, startAt, endAt: startAt + cardMin * 60000, cd: {S, teams, min: cardMin}});
+}
+async function finalizeCard(){
+  if (finalizing || ST.game !== 'card' || ST.phase !== 'live') return; finalizing = true;
+  try{
+    const d = (await get(R('play/card/' + ST.round))).val() || {};
+    const rows = cardRank(d, asList((ST.cd || {}).teams).map(Number));
+    await update(R('state'), {phase: 'result', result: {kind: 'card', S: Number(d.S) || 2, rows, n: Number(d.n) || 0, applied: false}});
+  }catch(e){ finalizing = false; console.warn(e); }
+}
+let cardAllAt = 0;
+function tickCardHost(t){
+  const el = $('hcTime'); if (!el || ST.phase !== 'live') return;
+  el.textContent = t < ST.startAt ? '준비' : mmss(ST.endAt - t);
+  const teams = asList((ST.cd || {}).teams), done = (play || {}).done || {};
+  const all = teams.length && teams.every(x => done[cardKey(x)]);
+  if (all){ if (!cardAllAt) cardAllAt = t; } else cardAllAt = 0;
+  if (t > ST.endAt + 1000 || (all && t - cardAllAt > 2500)) finalizeCard();
+}
+
 // ── 투표
 function votePanel(){
   const n = Object.keys(players).length;
@@ -2026,6 +2236,9 @@ async function applyResult(){
       add('scores/player/' + x.pid, n);   // 개인전은 개인 MVP 점수에만
     });
     text = GAME_TITLES[r.kind] + ' 1~3등';
+  } else if (r.kind === 'card'){
+    asList(r.rows).forEach(x => { if (x.rank <= 3 && (x.done || x.sets > 0 || x.trades > 0)) add('scores/team/' + x.team, TEAM_RANK_POINTS[x.rank - 1]); });
+    text = '카드 교환 ' + TEAM_WORD + ' 순위';
   } else if (r.kind === 'tq'){
     asList(r.rows).forEach(x => { if (x.total > 0 && x.rank <= 3) add('scores/team/' + x.team, TEAM_RANK_POINTS[x.rank - 1]); });
     text = GAME_TITLES[r.game] + ' 팀 순위';
@@ -2057,10 +2270,7 @@ function teamTab(){
   };
   const groups = teams.map(t => `<div class="card"><div class="gl"><span style="color:${teamColor(t)}">${esc(teamName(cfg,t))}</span><span class="muted">${teamMembers(players,t).length}명</span></div>
     ${teamMembers(players,t).map(playerRow).join('') || '<div class="muted">아직 없음</div>'}</div>`).join('');
-  return `<div class="card"><div class="sec-t">팀 수</div><div class="grid3">
-      <button class="btn ${n===3?'':'ghost'}" data-act="teamCount" data-v="3">3팀</button>
-      <button class="btn ${n===4?'':'ghost'}" data-act="teamCount" data-v="4">4팀</button>
-      <button class="btn ${n===5?'':'ghost'}" data-act="teamCount" data-v="5">5팀</button></div>
+  return `<div class="card"><div class="sec-t">${TEAM_WORD} 수</div>${teamCountBtns(n)}
       <div class="muted" style="margin-top:8px">${count} · 미배정 ${un.length}명</div></div>
     <div class="card"><div class="sec-t">팀 이름</div><div style="display:flex;flex-direction:column;gap:8px">
       ${teams.map(t => `<div style="display:flex;align-items:center;gap:10px"><span class="dot" style="background:${teamColor(t)}"></span>
@@ -2878,6 +3088,7 @@ function tick(){
     $('tugInfo').textContent = teamMembers(players,ST.a).length + '명 vs ' + teamMembers(players,ST.b).length + '명';
     if (t > ST.endAt + 1500) finalizeTug();
   }
+  if (ST.game === 'card') tickCardHost(t);
   if (ST.game === 'vote' && $('vCnt')) $('vCnt').textContent = Object.keys(play || {}).filter(p => players[p]).length + ' / ' + Object.keys(players).length + '명 투표';
   if (ST.game === 'nunchi'){
     const el = $('nNext'); if (!el) return;
@@ -2914,7 +3125,7 @@ function tick(){
 }
 
 // 새로고침해도 로그인 유지 (모든 선언이 끝난 뒤에 실행)
-if (sessionStorage.getItem('ws26_host') === '1') openConsole();
+if (sessionStorage.getItem(SK + 'host') === '1') openConsole();
 </script>
 </body>
 </html>
