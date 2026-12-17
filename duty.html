@@ -98,6 +98,10 @@
         .newweek-box .nw-btn { height:48px; background:#fff; color:#8a5a00; border:1.5px solid #e0902a; border-radius:10px; font-family:inherit; font-size:14px; font-weight:800; cursor:pointer; }
         .newweek-box .nw-btn:hover { background:#fdf1dc; }
         .newweek-box .undo-row { margin:0; }
+        /* 2주치 열기: 새 주 버튼 아래 작은 글씨 링크 (현황 탭 1주/2주 전환과 같은 값) */
+        .newweek-box .nw-two { align-self:center; background:none; border:none; padding:6px 10px; margin:-4px 0 -2px; font-family:inherit; font-size:12px; font-weight:700; color:#8a6a2a; text-decoration:underline; text-underline-offset:3px; cursor:pointer; }
+        .newweek-box .nw-two:hover { color:#5c4410; }
+        .newweek-box .nw-two.on { color:#b06a00; }
 
         .wrap { max-width: 920px; margin: 0 auto; padding: 16px 16px 24px; }
 
@@ -718,6 +722,7 @@
                 <div class="nw-h">이번 주 마감하고 다음 주 시작</div>
                 <div class="nw-d">최종본을 보관함에 저장하고, 모든 부서의 이번 주 활동과 출장·근태를 비웁니다. 실행 후 한 번은 되돌릴 수 있어요.</div>
                 <button type="button" class="nw-btn" id="btnNewWeek" onclick="startNewWeek()">다음 주 주간업무 작성</button>
+                <button type="button" class="nw-two" id="btnTwoWeeks" onclick="toggleTwoWeeks()" title="명절·연휴 등으로 출장·근태를 두 주 함께 볼 때">2주치 열기</button>
                 <div class="undo-row" id="undoRow">
                     <span id="undoTxt">↩ 방금 시작한 새 주를 되돌릴 수 있어요</span>
                     <button type="button" onclick="undoNewWeek()">되돌리기</button>
@@ -913,11 +918,23 @@
 
         // 1주/2주 보기 전환 (Firebase 공유값 → 리스너에서 attWeeks 갱신)
         function setAttWeeks(n) { attWeeksRef.set(n === 2 ? 2 : 1); }
+        // 최종본 탭의 「2주치 열기」 — 현황 탭 1주/2주 전환과 같은 공유값을 바꿈 (입력된 근태는 지우지 않음)
+        function toggleTwoWeeks() {
+            const to = attWeeks === 2 ? 1 : 2;
+            setAttWeeks(to);
+            showToast(to === 2 ? '2주치로 열었어요 · 출장·근태가 이번 주 + 다음 주로 보여요' : '1주 보기로 돌아왔어요');
+        }
         function updateAttWeeksUI() {
             const two = attWeeks === 2;
             const w2 = document.getElementById('attWeek2'); if (w2) w2.style.display = two ? '' : 'none';
             const l0 = document.getElementById('attWkLbl0'); if (l0) l0.style.display = two ? '' : 'none';
             const r = document.getElementById(two ? 'aw-2' : 'aw-1'); if (r) r.checked = true;
+            const tw = document.getElementById('btnTwoWeeks');
+            if (tw) {
+                const m0 = weekMonOf(0), f1 = weekMonOf(1); f1.setDate(f1.getDate() + 4);
+                tw.classList.toggle('on', two);
+                tw.innerText = two ? `2주치 여는 중 (${m0.getMonth()+1}.${m0.getDate()} ~ ${f1.getMonth()+1}.${f1.getDate()}) · 1주로 되돌리기` : '2주치 열기';
+            }
             const hint = document.getElementById('attWkHint');
             if (hint) {
                 const hs = Object.values(weekInfo[1].holis || {});
