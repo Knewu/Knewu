@@ -67,6 +67,19 @@
         .crumb { font-size:15px; font-weight:800; color: var(--ink); letter-spacing:-.3px; }
 
         .wk-chip { margin-left:auto; flex:none; font-size:12.5px; font-weight:800; color:var(--accent-dk); background:var(--accent-tint); padding:6px 11px; border-radius:999px; white-space:nowrap; }
+        .wk-chip.two { background:#1f2d4d; color:#fff; }
+        /* 2주치 작성 안내 띠 (작성 탭 맨 위, 2주 상태일 때만) */
+        .two-wk-banner { display:none; background:#1f2d4d; color:#fff; border-radius:var(--radius); padding:13px 15px; margin-bottom:12px; }
+        .two-wk-banner.show { display:block; }
+        .two-wk-banner .tb-h { display:flex; align-items:center; gap:8px; flex-wrap:wrap; font-size:15px; font-weight:800; letter-spacing:-.2px; line-height:1.4; }
+        .two-wk-banner .tb-pill { flex:none; font-size:11px; font-weight:800; color:#1f2d4d; background:#ffd66b; border-radius:999px; padding:2px 9px; }
+        .two-wk-banner .tb-d { margin-top:7px; font-size:12.5px; line-height:1.6; color:#d5dcec; }
+        .two-wk-banner .tb-d b { color:#fff; font-weight:800; }
+        /* 요일 두 줄 (이번 주 / 다음 주) */
+        .wk-row-lbl { display:flex; align-items:center; gap:6px; font-size:12px; font-weight:800; color:#26344f; margin:1px 0 0 1px; }
+        .wk-row-lbl .wk-tag { font-size:10.5px; font-weight:800; color:#fff; background:#26344f; border-radius:5px; padding:2px 7px; }
+        .wk-row-lbl .wk-tag.next { background:var(--accent); }
+        #daysNextWrap { display:flex; flex-direction:column; gap:6px; margin-top:5px; }
         /* ── 탭 (작성 / 현황 / 최종본) — 화면 전환만, 데이터와 무관 ── */
         .tabbar { position:sticky; top:56px; z-index:99; background:var(--paper); border-bottom:1px solid var(--line); padding:8px 12px; }
         .tabs { max-width:888px; margin:0 auto; display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:4px; background:#eef0f3; border-radius:10px; padding:3px; }
@@ -493,6 +506,10 @@
 
         <!-- ① 작성 탭 -->
         <div class="tab-panel active" id="tab-write" role="tabpanel" aria-labelledby="tabBtn-write">
+        <div class="two-wk-banner no-print" id="twoWkBanner">
+            <div class="tb-h"><span class="tb-pill">2주치</span><span>이번엔 두 주를 함께 작성해요 · <span id="twoWkRange"></span></span></div>
+            <div class="tb-d"><b>활동</b>은 두 주 것을 같은 칸에 같이 적고, <b>출장·근태</b>는 아래 요일에서 <b>이번 주 · 다음 주</b>를 골라 넣어주세요.</div>
+        </div>
         <div class="stat-card card">
             <div class="stat-head"><span class="st-l">입력 현황</span><span class="st-r" id="statCount"></span></div>
             <div class="stat-chips" id="statChips"></div>
@@ -513,7 +530,7 @@
                     </div>
                     <div class="guide">
                         <span class="guide-ico">i</span>
-                        <span>한 칸에 업무 하나씩 적어주세요. 주제가 다르면 아래 <b>업무 추가</b>로 칸을 나눠주세요. 둘째 줄부터 <b>-</b> 로 시작하면 최종본에서 세부항목(○)으로 표시됩니다.</span>
+                        <span><span id="twoWkActNote" style="display:none;"><b>2주치예요.</b> <span id="twoWkActRange"></span> 두 주 활동을 여기에 같이 적어주세요.<br></span>한 칸에 업무 하나씩 적어주세요. 주제가 다르면 아래 <b>업무 추가</b>로 칸을 나눠주세요. 둘째 줄부터 <b>-</b> 로 시작하면 최종본에서 세부항목(○)으로 표시됩니다.</span>
                     </div>
                     <div id="twBoxes"></div>
                     <button type="button" class="add-item" onclick="addTwBox()">+ 업무 추가</button>
@@ -543,24 +560,26 @@
                             </div>
                         </div>
 
-                        <div class="fld" id="wkFld" style="display:none;">
-                            <div class="fld-lbl">주차 <span class="fld-sub">2주 보기일 때 다음 주 근태를 미리 넣을 수 있어요</span></div>
-                            <div class="seg">
-                                <input type="radio" name="scWeek" id="wk-this" value="0" checked onchange="setInputWeek(0)">
-                                <label for="wk-this">이번 주</label>
-                                <input type="radio" name="scWeek" id="wk-next" value="1" onchange="setInputWeek(1)">
-                                <label for="wk-next">다음 주</label>
-                            </div>
-                        </div>
-
                         <div class="fld">
-                            <div class="fld-lbl">요일 <span class="fld-sub">여러 개 선택 가능</span></div>
+                            <div class="fld-lbl">요일 <span class="fld-sub" id="daysSub">여러 개 선택 가능</span></div>
+                            <div class="wk-row-lbl" id="wkRowLbl0" style="display:none;"><span class="wk-tag">이번 주</span><span id="wkRowRange0"></span></div>
                             <div class="days-row">
-                                <div class="day-node" data-w="월" onclick="toggleDayNode('월')"><div class="n-w">월</div><div class="n-d" id="cd-월"></div></div>
-                                <div class="day-node" data-w="화" onclick="toggleDayNode('화')"><div class="n-w">화</div><div class="n-d" id="cd-화"></div></div>
-                                <div class="day-node" data-w="수" onclick="toggleDayNode('수')"><div class="n-w">수</div><div class="n-d" id="cd-수"></div></div>
-                                <div class="day-node" data-w="목" onclick="toggleDayNode('목')"><div class="n-w">목</div><div class="n-d" id="cd-목"></div></div>
-                                <div class="day-node" data-w="금" onclick="toggleDayNode('금')"><div class="n-w">금</div><div class="n-d" id="cd-금"></div></div>
+                                <div class="day-node" data-wk="0" data-w="월" onclick="toggleDayNode('월',0)"><div class="n-w">월</div><div class="n-d" id="cd-월"></div></div>
+                                <div class="day-node" data-wk="0" data-w="화" onclick="toggleDayNode('화',0)"><div class="n-w">화</div><div class="n-d" id="cd-화"></div></div>
+                                <div class="day-node" data-wk="0" data-w="수" onclick="toggleDayNode('수',0)"><div class="n-w">수</div><div class="n-d" id="cd-수"></div></div>
+                                <div class="day-node" data-wk="0" data-w="목" onclick="toggleDayNode('목',0)"><div class="n-w">목</div><div class="n-d" id="cd-목"></div></div>
+                                <div class="day-node" data-wk="0" data-w="금" onclick="toggleDayNode('금',0)"><div class="n-w">금</div><div class="n-d" id="cd-금"></div></div>
+                            </div>
+                            <!-- 다음 주 요일: 2주치를 열었을 때(또는 다음 주 항목을 수정할 때)만 보임 → Firebase {직책}/daysNext -->
+                            <div id="daysNextWrap" style="display:none;">
+                                <div class="wk-row-lbl"><span class="wk-tag next">다음 주</span><span id="wkRowRange1"></span></div>
+                                <div class="days-row">
+                                    <div class="day-node" data-wk="1" data-w="월" onclick="toggleDayNode('월',1)"><div class="n-w">월</div><div class="n-d" id="cd1-월"></div></div>
+                                    <div class="day-node" data-wk="1" data-w="화" onclick="toggleDayNode('화',1)"><div class="n-w">화</div><div class="n-d" id="cd1-화"></div></div>
+                                    <div class="day-node" data-wk="1" data-w="수" onclick="toggleDayNode('수',1)"><div class="n-w">수</div><div class="n-d" id="cd1-수"></div></div>
+                                    <div class="day-node" data-wk="1" data-w="목" onclick="toggleDayNode('목',1)"><div class="n-w">목</div><div class="n-d" id="cd1-목"></div></div>
+                                    <div class="day-node" data-wk="1" data-w="금" onclick="toggleDayNode('금',1)"><div class="n-w">금</div><div class="n-d" id="cd1-금"></div></div>
+                                </div>
                             </div>
                         </div>
 
@@ -815,7 +834,6 @@
         };
         let holiDays = {}; // 이번 주 요일→공휴일명 (예: 월→광복절 대체휴일)
         let attWeeks = 1;  // 근태표 표시 주 수 (attWeeksRef 동기화)
-        let inputWeek = 0; // 출장·근태 입력 대상 주 (0=이번 주 days, 1=다음 주 daysNext)
         let weekInfo = [{ labels: {}, holis: {} }, { labels: {}, holis: {} }]; // [이번 주, 다음 주] 요일→날짜/공휴일
         function nodeKey(wk) { return wk ? 'daysNext' : 'days'; }
         function weekMonOf(wk) { const m = weekMonday ? new Date(weekMonday) : autoNextMonday(); m.setDate(m.getDate() + 7 * (wk || 0)); return m; }
@@ -826,7 +844,7 @@
         let archiveList = {};   // 아카이브 주차 목록 {ISO: entry}
         let editingWeek = null; // null=현재 주 편집 / ISO=과거 주 편집
         let archiveItems = { thisWeek: [], lastWeek: [] }; // 과거 주 편집 버퍼
-        let activeDays = [];
+        let activeDays = []; // 선택한 요일 — '주:요일' 키 (예: '0:화' 이번 주 화요일, '1:수' 다음 주 수요일)
         let serverLoaded = false;
         let finalRendered = false;
         let weekMonday = null; // 기준 주차의 월요일 (Date) — weekRef에서 로드
@@ -908,8 +926,11 @@
                 });
                 weekInfo[wk] = info;
                 const fri = new Date(m); fri.setDate(m.getDate() + 4);
+                const rgTxt = `${m.getMonth()+1}.${m.getDate()}(월) ~ ${fri.getMonth()+1}.${fri.getDate()}(금)`;
                 const rg = document.getElementById(`attWkRange${wk}`);
-                if (rg) rg.innerText = `${m.getMonth()+1}.${m.getDate()}(월) ~ ${fri.getMonth()+1}.${fri.getDate()}(금)`;
+                if (rg) rg.innerText = rgTxt;
+                const rr = document.getElementById(`wkRowRange${wk}`);
+                if (rr) rr.innerText = rgTxt;
             });
             dayLabels = weekInfo[0].labels;
             holiDays = weekInfo[0].holis;
@@ -940,26 +961,52 @@
                 const hs = Object.values(weekInfo[1].holis || {});
                 hint.innerText = (!two && hs.length) ? `다음 주 ${hs[0].replace(' 대체휴일', '')} → 2주로 보세요` : '';
             }
-            refreshInputWeekUI();
+            refreshDayRowsUI();
+            updateTwoWeekUI();
         }
-        // 입력 대상 주 전환: 요일 버튼의 날짜·공휴일 표시를 해당 주로 바꿈
-        function setInputWeek(wk) {
-            wk = wk ? 1 : 0;
-            if (wk === inputWeek) return;
-            inputWeek = wk;
-            if (editingAtt) { editingAtt = null; updateAttModeUI(); } // 주를 바꾸면 새로 추가 모드
-            refreshInputWeekUI();
-        }
-        function refreshInputWeekUI() {
-            const info = weekInfo[inputWeek] || weekInfo[0];
-            ATT_DAYS.forEach(w => {
-                const cd = document.getElementById(`cd-${w}`); if (cd) cd.innerText = info.labels[w] || '';
-                const node = document.querySelector(`.day-node[data-w="${w}"]`);
-                if (node) node.classList.toggle('holi', !!info.holis[w]);
+        // 요일 버튼 두 줄(이번 주 / 다음 주)의 날짜·공휴일 표시
+        function refreshDayRowsUI() {
+            [0, 1].forEach(wk => {
+                const info = weekInfo[wk] || { labels: {}, holis: {} };
+                ATT_DAYS.forEach(w => {
+                    const cd = document.getElementById(wk ? `cd1-${w}` : `cd-${w}`); if (cd) cd.innerText = info.labels[w] || '';
+                    const node = document.querySelector(`.day-node[data-wk="${wk}"][data-w="${w}"]`);
+                    if (node) node.classList.toggle('holi', !!info.holis[w]);
+                });
             });
-            const r = document.getElementById(inputWeek ? 'wk-next' : 'wk-this'); if (r) r.checked = true;
-            const fld = document.getElementById('wkFld');
-            if (fld) fld.style.display = (attWeeks === 2 || inputWeek === 1) ? '' : 'none';
+            updateNextRowVisibility();
+        }
+        // 다음 주 요일 줄: 2주치를 열었거나, 다음 주 항목을 수정·선택 중일 때만 보임
+        function updateNextRowVisibility() {
+            const showNext = attWeeks === 2 || !!(editingAtt && editingAtt.wk === 1) || activeDays.some(k => k.charAt(0) === '1');
+            const wrap = document.getElementById('daysNextWrap'); if (wrap) wrap.style.display = showNext ? '' : 'none';
+            const l0 = document.getElementById('wkRowLbl0'); if (l0) l0.style.display = showNext ? '' : 'none';
+            const sub = document.getElementById('daysSub'); if (sub) sub.innerText = showNext ? '여러 개 선택 가능 · 두 주를 한 번에 골라도 돼요' : '여러 개 선택 가능';
+        }
+        // 2주치 상태 안내: 상단 기간 칩 · 작성 탭 안내 띠 · 활동 칸 제목 (화면 표시만 — 저장과 무관)
+        function updateTwoWeekUI() {
+            const two = attWeeks === 2;
+            const m0 = weekMonOf(0);
+            const f0 = weekMonOf(0); f0.setDate(f0.getDate() + 4);
+            const f1 = weekMonOf(1); f1.setDate(f1.getDate() + 4);
+            const end = two ? f1 : f0;
+            const chip = document.getElementById('headSub');
+            if (chip) {
+                chip.innerText = `${pad(m0.getMonth()+1)}. ${pad(m0.getDate())} ~ ${pad(end.getMonth()+1)}. ${pad(end.getDate())}` + (two ? ' · 2주' : '');
+                chip.classList.toggle('two', two);
+            }
+            const span = `${m0.getMonth()+1}.${m0.getDate()}(월) ~ ${f1.getMonth()+1}.${f1.getDate()}(금)`;
+            const bn = document.getElementById('twoWkBanner'); if (bn) bn.classList.toggle('show', two);
+            const r1 = document.getElementById('twoWkRange'); if (r1) r1.innerText = span;
+            const note = document.getElementById('twoWkActNote'); if (note) note.style.display = two ? '' : 'none';
+            const r2 = document.getElementById('twoWkActRange'); if (r2) r2.innerText = span;
+            updateActLabel();
+        }
+        function updateActLabel() {
+            const two = attWeeks === 2;
+            const lbl = document.getElementById('lblThis');
+            if (lbl) lbl.innerText = (selectedUser ? `[${selectedUser}] ` : '') + (two ? '2주치 활동' : '이번 주 활동');
+            const cb = document.getElementById('btnClearWork'); if (cb) cb.innerText = two ? '2주치 활동 지우기' : '이번 주 활동 지우기';
         }
 
         function initApp() {
@@ -976,7 +1023,7 @@
             document.getElementById('formBlock').classList.remove('disabled-content');
             const isDept = ACT_MEMBERS.includes(m);
             document.getElementById('actFields').style.display = isDept ? '' : 'none';
-            document.getElementById('lblThis').innerText = `[${m}] 이번 주 활동`;
+            updateActLabel();
             const d = serverCache[m] || {};
             twTouched = false;
             renderTwBoxes(splitActivityItems(d.thisWeek ?? d.work ?? ''));
@@ -1042,10 +1089,9 @@
             wk = wk ? 1 : 0;
             const sc = attListOf(selectedUser, day, wk)[idx];
             if (!sc) return;
-            inputWeek = wk; refreshInputWeekUI(); // 수정 대상 주로 입력 주차를 맞춤
             editingAtt = { day: day, idx: idx, wk: wk };
             document.getElementById(sc.type === '근태' ? 'sc-leave' : 'sc-trip').checked = true;
-            activeDays = [day]; refreshDayNodesUI();
+            activeDays = [wk + ':' + day]; refreshDayNodesUI(); // 해당 주 줄의 요일이 선택됨
             const inp = document.getElementById('txScDetail');
             inp.value = sc.text || '';
             updateAttModeUI();
@@ -1072,16 +1118,19 @@
             }
         }
 
-        function toggleDayNode(day) {
+        function toggleDayNode(day, wk) {
+            wk = wk ? 1 : 0;
             if (editingAtt) { editingAtt = null; updateAttModeUI(); } // 요일을 바꾸면 새로 추가 모드로 전환
-            const i = activeDays.indexOf(day);
-            if (i > -1) activeDays.splice(i, 1); else activeDays.push(day);
+            const key = wk + ':' + day;
+            const i = activeDays.indexOf(key);
+            if (i > -1) activeDays.splice(i, 1); else activeDays.push(key);
             refreshDayNodesUI();
         }
         function refreshDayNodesUI() {
             document.querySelectorAll('.day-node').forEach(n => {
-                n.classList.toggle('active', activeDays.includes(n.getAttribute('data-w')));
+                n.classList.toggle('active', activeDays.includes((n.getAttribute('data-wk') || '0') + ':' + n.getAttribute('data-w')));
             });
+            updateNextRowVisibility();
         }
 
         function saveDataToServer() {
@@ -1105,22 +1154,29 @@
                 return;
             }
             if (activeDays.length > 0 && scDetail) {
-                const nk = nodeKey(inputWeek); // 이번 주 days / 다음 주 daysNext
-                const daysObj = Object.assign({}, serverCache[selectedUser]?.[nk] || {});
                 if (editingAtt) {
-                    // 수정 모드: 해당 요일의 그 항목만 교체
+                    // 수정 모드: 해당 주(이번 주 days / 다음 주 daysNext)·요일의 그 항목만 교체
+                    const nk = nodeKey(editingAtt.wk);
+                    const daysObj = Object.assign({}, serverCache[selectedUser]?.[nk] || {});
                     const arr = normDay(daysObj[editingAtt.day]).slice();
                     arr[editingAtt.idx] = { type: scType, text: scDetail };
                     daysObj[editingAtt.day] = arr;
+                    upd[nk] = daysObj;
                 } else {
-                    // 추가 모드: 선택한 각 요일 뒤에 한 건씩 덧붙임
-                    activeDays.forEach(w => {
-                        const arr = normDay(daysObj[w]).slice();
-                        arr.push({ type: scType, text: scDetail });
-                        daysObj[w] = arr;
+                    // 추가 모드: 선택한 각 요일 뒤에 한 건씩 덧붙임 — 주별로 나눠 이번 주는 days, 다음 주는 daysNext 에
+                    [0, 1].forEach(wk => {
+                        const picked = activeDays.filter(k => k.charAt(0) === String(wk)).map(k => k.slice(2));
+                        if (!picked.length) return;
+                        const nk = nodeKey(wk);
+                        const daysObj = Object.assign({}, serverCache[selectedUser]?.[nk] || {});
+                        picked.forEach(w => {
+                            const arr = normDay(daysObj[w]).slice();
+                            arr.push({ type: scType, text: scDetail });
+                            daysObj[w] = arr;
+                        });
+                        upd[nk] = daysObj;
                     });
                 }
-                upd[nk] = daysObj;
             }
             if (Object.keys(upd).length === 0) { alert('입력된 내용이 없습니다.'); return; }
             // 이번주·지난주·근태를 한 번에 저장 (분할 저장 시 발생하던 누락 방지)
@@ -1135,7 +1191,7 @@
         function clearWorkForMember() {
             if (!selectedUser) return;
             if (!ACT_MEMBERS.includes(selectedUser)) { alert('이 부서는 주간업무 항목이 없습니다.'); return; }
-            if (confirm(`[${selectedUser}]의 이번 주 활동을 지울까요? (출장·근태는 유지)`)) {
+            if (confirm(`[${selectedUser}]의 ${attWeeks === 2 ? '2주치' : '이번 주'} 활동을 지울까요? (출장·근태는 유지)`)) {
                 dbRef.child(selectedUser).update({ thisWeek: '', work: null }).then(() => {
                     renderTwBoxes(['']);
                 });
@@ -1507,7 +1563,6 @@
             });
             dbRef.update(upd);
             attWeeksRef.set(1);
-            inputWeek = 0;
             const nm = new Date(weekMonday || autoNextMonday()); nm.setDate(nm.getDate() + 7);
             weekRef.set(isoDate(nm));
             deptOff = {}; // 새 주가 시작되면 부서 체크는 전부 켠 상태로 초기화
@@ -1764,7 +1819,12 @@
 
             attWeeksRef.on('value', (snap) => {
                 attWeeks = snap.val() === 2 ? 2 : 1;
-                if (attWeeks === 1 && inputWeek === 1) { inputWeek = 0; if (editingAtt) { editingAtt = null; updateAttModeUI(); } }
+                if (attWeeks === 1) {
+                    // 1주로 돌아오면 다음 주 요일 선택·수정 상태는 해제 (저장된 다음 주 근태는 그대로)
+                    if (editingAtt && editingAtt.wk === 1) { editingAtt = null; updateAttModeUI(); }
+                    activeDays = activeDays.filter(k => k.charAt(0) !== '1');
+                    refreshDayNodesUI();
+                }
                 calcAttDates();
                 renderSummary();
                 renderMyAtt();
