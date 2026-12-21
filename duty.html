@@ -864,24 +864,29 @@
         }
         function isoDate(d) { return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; }
         function isoToDate(iso) { const p = iso.split('-').map(Number); return new Date(p[0], p[1] - 1, p[2]); }
-        function weekLabelFromISO(iso) {
-            const mon = isoToDate(iso); const fri = new Date(mon); fri.setDate(mon.getDate() + 4);
+        // weeks=2 면 다음 주 금요일까지 (2주치)
+        function weekLabelFromISO(iso, weeks) {
+            const mon = isoToDate(iso); const fri = new Date(mon); fri.setDate(mon.getDate() + (weeks === 2 ? 11 : 4));
             return `${mon.getMonth() + 1}월 ${mon.getDate()}일 ~ ${fri.getMonth() + 1}월 ${fri.getDate()}일`;
+        }
+        // 보관된 주가 2주치였는지 (보관할 때 weeks:2 로 기록)
+        function archWeeksOf(iso) { return (archiveList[iso] && archiveList[iso].weeks === 2) ? 2 : 1; }
+        function archLabelOf(iso) { return weekLabelFromISO(iso, archWeeksOf(iso)); }
+        // "2026. 12. 21 ~ 2027. 01. 01" 형식 (해가 바뀌면 끝에도 연도)
+        function fmtRange(mon, weeks) {
+            const end = new Date(mon); end.setDate(mon.getDate() + (weeks === 2 ? 11 : 4));
+            const endTxt = (end.getFullYear() !== mon.getFullYear() ? `${end.getFullYear()}. ` : '') + `${pad(end.getMonth()+1)}. ${pad(end.getDate())}`;
+            return `${mon.getFullYear()}. ${pad(mon.getMonth()+1)}. ${pad(mon.getDate())} ~ ${endTxt}`;
         }
         // 현재 편집 대상(현재 주 or 과거 주) 데이터와 저장 경로
         function activeItems() { return editingWeek ? archiveItems : finalItems; }
         function saveActive() {
-            if (editingWeek) archiveRef.child(editingWeek).update({ thisWeek: archiveItems.thisWeek || [], lastWeek: archiveItems.lastWeek || [], label: weekLabelFromISO(editingWeek) });
+            if (editingWeek) archiveRef.child(editingWeek).update({ thisWeek: archiveItems.thisWeek || [], lastWeek: archiveItems.lastWeek || [], label: archLabelOf(editingWeek) });
             else finalRef.set(finalItems);
         }
 
         // 최종본 제목 아래 기간 (현재 주 기준) — 2주치로 열면 다음 주 금요일까지
-        function finRange() {
-            const mon = weekMonOf(0);
-            const end = weekMonOf(attWeeks === 2 ? 1 : 0); end.setDate(end.getDate() + 4);
-            const endTxt = (end.getFullYear() !== mon.getFullYear() ? `${end.getFullYear()}. ` : '') + `${pad(end.getMonth()+1)}. ${pad(end.getDate())}`;
-            return `${mon.getFullYear()}. ${pad(mon.getMonth()+1)}. ${pad(mon.getDate())} ~ ${endTxt}`;
-        }
+        function finRange() { return fmtRange(weekMonOf(0), attWeeks); }
         function calcDates() {
             const now = new Date();
             const mon = weekMonday ? new Date(weekMonday) : autoNextMonday(); // 저장된 기준 주차(없으면 다음 주)
@@ -896,7 +901,7 @@
             document.getElementById('headSub').innerText = `${pad(mon.getMonth()+1)}. ${pad(mon.getDate())} ~ ${pad(fri.getMonth()+1)}. ${pad(fri.getDate())}`;
             // 인쇄용 레터헤드 / 푸터
             const today = `${now.getFullYear()}. ${pad(now.getMonth()+1)}. ${pad(now.getDate())}`;
-            document.getElementById('phWorkDate').innerText = `작성 주간 · ${range}`;
+            document.getElementById('phWorkDate').innerText = `작성 주간 · ${finRange()}`;
             document.getElementById('phWorkFoot').innerText = today;
             document.getElementById('phAttFoot').innerText = today;
 
@@ -1013,6 +1018,8 @@
                 const fd = document.getElementById('finDate'); if (fd) fd.innerText = finRange();
                 const fdp = document.getElementById('finDatePrint'); if (fdp) fdp.innerText = finRange();
             }
+            const pw = document.getElementById('phWorkDate'); if (pw) pw.innerText = `작성 주간 · ${finRange()}`;
+            renderWeekPicker(); // 「이번 주 (현재)」 기간도 2주로
             updateActLabel();
         }
         function updateActLabel() {
@@ -1534,11 +1541,11 @@
             }
             const src = archiveList[prev].thisWeek;
             const items = src.filter(it => !it.x && (it.t || '').trim()).map(it => ({ d: it.d, t: it.t, x: false }));
-            if (!items.length) { alert(`${weekLabelFromISO(prev)} 주 최종본에 포함된 항목이 없습니다.`); return; }
+            if (!items.length) { alert(`${archLabelOf(prev)} 주 최종본에 포함된 항목이 없습니다.`); return; }
             const a = activeItems();
             const cur = (a.lastWeek || []).filter(it => (it.t || '').trim()).length;
             const gap = Math.round((isoToDate(curKey) - isoToDate(prev)) / 864e5 / 7);
-            const msg = `가장 최근 보관본: ${weekLabelFromISO(prev)} 주 (${gap}주 전)\n최종본 「이번 주 활동」 ${items.length}건을 「지난 주 활동」으로 불러올까요?` +
+            const msg = `가장 최근 보관본: ${archLabelOf(prev)} 주 (${gap}주 전)\n최종본 「이번 주 활동」 ${items.length}건을 「지난 주 활동」으로 불러올까요?` +
                         (cur ? `\n\n지금 있는 지난 주 활동 ${cur}건은 교체됩니다.` : '');
             if (!confirm(msg)) return;
             a.lastWeek = items;
@@ -1560,9 +1567,10 @@
                 savedAt: Date.now()
             });
             // 1) 현재 주 보관
+            const wks = attWeeks === 2 ? 2 : 1;
             archiveRef.child(key).set({
                 thisWeek: finalItems.thisWeek || [], lastWeek: finalItems.lastWeek || [],
-                label: weekLabelFromISO(key), savedAt: Date.now()
+                label: weekLabelFromISO(key, wks), weeks: wks, savedAt: Date.now()
             });
             // 2) 이월 + 비우기
             const carried = (finalItems.thisWeek || []).filter(it => !it.x && (it.t || '').trim()).map(it => ({ d: it.d, t: it.t, x: false }));
@@ -1595,7 +1603,7 @@
             if (!u || !u.week) { alert('되돌릴 기록이 없습니다.'); return; }
             const cur = isoDate(weekMonday || autoNextMonday());
             const exp = isoToDate(u.week); exp.setDate(exp.getDate() + 7);
-            let msg = `${weekLabelFromISO(u.week)} 주로 되돌릴까요?\n\n• 부서별 활동 · 출장·근태 · 최종본이 새 주 시작 직전 상태로 복구됩니다\n• 새 주에 입력한 내용은 사라집니다\n• 되돌리기 기록은 한 번 쓰면 없어집니다`;
+            let msg = `${weekLabelFromISO(u.week, u.attWeeks)} 주로 되돌릴까요?\n\n• 부서별 활동 · 출장·근태 · 최종본이 새 주 시작 직전 상태로 복구됩니다\n• 새 주에 입력한 내용은 사라집니다\n• 되돌리기 기록은 한 번 쓰면 없어집니다`;
             if (isoDate(exp) !== cur) msg += `\n\n⚠ 기록 시점(${u.week})과 현재 주차(${cur})가 한 주 차이가 아닙니다. 그래도 진행하면 기록 시점으로 강제 복구됩니다.`;
             if (!confirm(msg)) return;
             Promise.all([
@@ -1606,7 +1614,7 @@
             ]).then(() => undoRef.remove()).then(() => {
                 deptOff = {};
                 if (selectedUser) clickMemberBtn(selectedUser);
-                alert('되돌림 완료 · ' + weekLabelFromISO(u.week) + ' 주로 복구되었습니다.');
+                alert('되돌림 완료 · ' + weekLabelFromISO(u.week, u.attWeeks) + ' 주로 복구되었습니다.');
             }).catch(() => alert('되돌리기에 실패했습니다. 네트워크 상태를 확인하고 다시 시도하세요.'));
         }
         function updateUndoUI() {
@@ -1617,7 +1625,7 @@
             if (ok && t) {
                 const d = new Date(undoSnap.savedAt || 0);
                 const when = undoSnap.savedAt ? ` (${d.getMonth()+1}/${d.getDate()} ${pad(d.getHours())}:${pad(d.getMinutes())} 실행)` : '';
-                t.innerText = `↩ 새 주 시작 되돌리기 → ${weekLabelFromISO(undoSnap.week)} 주로 복구${when}`;
+                t.innerText = `↩ 새 주 시작 되돌리기 → ${weekLabelFromISO(undoSnap.week, undoSnap.attWeeks)} 주로 복구${when}`;
             }
         }
 
@@ -1631,11 +1639,7 @@
             const prev = rowsFor('lastWeek');
             // 인쇄 날짜 = 편집 중인 주 기준 (현재 주는 2주치면 2주 기간)
             let range = finRange();
-            if (editingWeek) {
-                const mon = isoToDate(editingWeek);
-                const fri = new Date(mon); fri.setDate(mon.getDate() + 4);
-                range = `${mon.getFullYear()}. ${pad(mon.getMonth()+1)}. ${pad(mon.getDate())} ~ ${pad(fri.getMonth()+1)}. ${pad(fri.getDate())}`;
-            }
+            if (editingWeek) range = fmtRange(isoToDate(editingWeek), archWeeksOf(editingWeek));
             const fdp = document.getElementById('finDatePrint'); if (fdp) fdp.innerText = range;
             document.getElementById('finCurPrint').innerHTML = cur || '<div class="empty-hint">이번 주 활동이 없습니다.</div>';
             document.getElementById('finPrevPrint').innerHTML = prev || '<div class="empty-hint">지난 주 활동이 없습니다.</div>';
@@ -1740,12 +1744,12 @@
             const sel = document.getElementById('weekSel');
             if (!sel) return;
             const curKey = isoDate(weekMonday || autoNextMonday());
-            const curLabel = weekLabelFromISO(curKey);
+            const curLabel = weekLabelFromISO(curKey, attWeeks) + (attWeeks === 2 ? ' (2주)' : '');
             // 과거 주 = 아카이브 중 현재 주 키 제외, 최신순
             const keys = Object.keys(archiveList).filter(k => k !== curKey).sort().reverse();
             let html = `<option value="">🟢 이번 주 (현재) · ${curLabel}</option>`;
             keys.forEach(k => {
-                const lb = (archiveList[k] && archiveList[k].label) || weekLabelFromISO(k);
+                const lb = archLabelOf(k) + (archWeeksOf(k) === 2 ? ' (2주)' : '');
                 html += `<option value="${k}">🗂 ${lb}</option>`;
             });
             sel.innerHTML = html;
@@ -1776,7 +1780,7 @@
             const reloadBtn = document.getElementById('btnReload');
             const newBtn = document.getElementById('btnNewWeek');
             if (editingWeek) {
-                const lb = weekLabelFromISO(editingWeek);
+                const lb = archLabelOf(editingWeek);
                 if (badge) { badge.textContent = `🗂 과거 주 편집 중 · ${lb}`; badge.classList.remove('hide'); }
                 if (dateEl) dateEl.innerText = lb;
                 [reloadBtn, newBtn].forEach(b => { if (b) { b.disabled = true; b.style.opacity = '.4'; } });
