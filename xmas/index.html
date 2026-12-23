@@ -141,7 +141,9 @@ const PB = (() => {
   const NS = 9, SW = 44, W = NS * SW, H = 636, BR = 15, PR = 3.8;
   const PIN_TOP = 108, PIN_GAP = 40, PIN_ROWS = 8, DIV_TOP = 438, FLOOR = 608, DIV_HALF = 2.6;
   const G = 1500, DT = 1 / 120, REST_PIN = .52, REST_WALL = .45, Y0 = 52;
-  const HOLD = 520, GAP = 900, LEAD = 3600, TAIL = 1500;   // 대기구에 보이는 시간 · 구슬 사이 · 3-2-1 · 끝난 뒤 여유 (ms)
+  const HOLD = 520, GAP = 720, LEAD = 3600, TAIL = 1500;   // 대기구에 보이는 시간 · 앞쪽 구슬 사이 · 3-2-1 · 끝난 뒤 여유 (ms)
+  // 마지막 6개는 한 명씩: 이름 부르기 → 떨어짐 → 칸 앞 슬로모션 → 결과 연출
+  const FIN = 6, FIN_MS = 1700, CALL = 1350, WIN_MS = 2700, LOSE_MS = 850, RATE = .29, SLOW_Y = DIV_TOP - 66, MS = 1000 / 120;
   const PINS = [];
   for (let r = 0; r < PIN_ROWS; r++){
     const y = PIN_TOP + r * PIN_GAP;
@@ -154,7 +156,7 @@ const PB = (() => {
 
   // 물리: 고정 시간 간격 + 사칙연산·제곱근만 → 어느 폰에서나 같은 궤적
   function step(b, hits){
-    b.n++;
+    b.n++; b.px = b.x; b.py = b.y;
     b.vy += G * DT; b.x += b.vx * DT; b.y += b.vy * DT;
     if (b.x < BR){ b.x = BR; b.vx = -b.vx * REST_WALL; } else if (b.x > W - BR){ b.x = W - BR; b.vx = -b.vx * REST_WALL; }
     if (b.slot < 0){
@@ -180,32 +182,57 @@ const PB = (() => {
       }
     }
   }
-  const ball = (c, stack) => ({x: c.x, y: Y0, vx: c.vx, vy: c.vy, slot: -1, stack: stack || 0, done: false, n: 0, enter: 0});
+  const ball = (c, stack) => ({x: c.x, y: Y0, px: c.x, py: Y0, vx: c.vx, vy: c.vy, slot: -1, stack: stack || 0, done: false, n: 0, enter: 0});
   function simulate(c, stack){ const b = ball(c, stack); while (!b.done && b.n < 2400) step(b, null); return b; }
+  // 구슬 시계: 떨어진 지 t(ms)일 때 물리 걸음 수. sl = [느려지기 시작, 끝] 걸음이면 그 사이만 RATE배로 느리게
+  function stepsAt(c, t){
+    if (!c.sl) return t / MS;
+    const a = c.sl[0] * MS, d = (c.sl[1] - c.sl[0]) * MS / RATE;
+    return t < a ? t / MS : t < a + d ? c.sl[0] + (t - a) / MS * RATE : c.sl[1] + (t - a - d) / MS;
+  }
+  function timeOf(c, n){ return !c.sl || n <= c.sl[0] ? n * MS : n <= c.sl[1] ? c.sl[0] * MS + (n - c.sl[0]) * MS / RATE : (c.sl[0] + (c.sl[1] - c.sl[0]) / RATE + n - c.sl[1]) * MS; }
   // 정해진 칸으로 들어가는 첫 위치·속도를 실제로 굴려 보며 찾음 (떨어지는 도중에 손대지 않음)
-  function findLaunch(slot, rnd){
-    const cx = SW * (slot + .5);
+  // want > 1이면 그 칸으로 가는 길을 여러 개 찾아 가장 아슬아슬한 길(반대편 칸 위를 지나거나 사탕 끝을 맞고 넘어가는 길)을 고름
+  function findLaunch(slot, rnd, want, gifts){
+    const cx = SW * (slot + .5), mine = gifts && gifts.includes(slot), nw = rnd() < .65 ? 3 : 0; let best = null, bs = -99, got = 0;
     for (let i = 0; i < 20000; i++){
       const wide = i < 300;
       const c = {x: wide ? 28 + rnd() * (W - 56) : Math.max(28, Math.min(W - 28, cx + (rnd() - .5) * 220)), vx: (rnd() - .5) * 150, vy: 60 + rnd() * 220};
-      const b = simulate(c, 0); if (b.done && b.slot === slot) return c;
+      if (!(want > 1)){ const b = simulate(c, 0); if (b.done && b.slot === slot) return c; continue; }
+      const b = ball(c, 0); let n1 = 0, tips = 0, near = 0; const hits = [];
+      while (!b.done && b.n < 2400){ step(b, hits); if (!n1 && b.y > SLOW_Y) n1 = b.n;
+        if (n1 && b.slot < 0 && b.y > DIV_TOP - 46 && gifts.includes(Math.max(0, Math.min(NS - 1, Math.floor(b.x / SW)))) !== mine) near = 1; }
+      if (!b.done || b.slot !== slot) continue;
+      for (const h of hits) if (h.pin === -1) tips++;
+      const slow = b.enter - n1, sc = near * nw + Math.min(2, tips) * 1.6 + Math.min(1, slow / 50) - Math.max(0, slow - 70) * .06 - Math.max(0, b.n - 300) * .008 + rnd() * .4;
+      if (sc > bs){ bs = sc; best = Object.assign(c, {sl: [n1, b.enter + 6], near, tips}); }
+      if (++got >= want || (i > 5000 && got)) break;
     }
-    return null;
+    return best;
   }
   const shuffle = (a, rnd) => { a = a.slice(); for (let i = a.length - 1; i > 0; i--){ const k = Math.floor(rnd() * (i + 1)); [a[i], a[k]] = [a[k], a[i]]; } return a; };
-  // 추첨 한 번: 당첨자를 먼저 똑같은 확률로 뽑고, 떨어지는 순서도 따로 섞은 뒤, 그 칸에 들어가는 구슬 길을 찾음
-  function makeRun(parts, w, tnow, rnd){
-    const win = new Set(shuffle(parts, rnd).slice(0, w)), order = shuffle(parts, rnd), gifts = giftSlots(w), others = [];
+  // 추첨 한 번: ① 당첨자를 똑같은 확률로 먼저 뽑음 ② 순서를 섞되 마지막 3개에 당첨과 꽝이 다 있게(끝까지 모르게) ③ 그 칸에 들어가는 구슬 길을 찾음
+  // ②③은 이미 정해진 결과를 보여 주는 순서와 길일 뿐, 누가 당첨되는지에는 영향 없음
+  function makeRun(parts, w, tnow, rnd, want){
+    want = want || 26;
+    const win = new Set(shuffle(parts, rnd).slice(0, w)), gifts = giftSlots(w), others = [], N = parts.length;
+    let order = shuffle(parts, rnd);
+    for (let k = 0; k < 3000; k++){ const last = order.slice(-3).map(i => win.has(i)); if (last.includes(true) && last.includes(false)) break; order = shuffle(parts, rnd); }
     for (let i = 0; i < NS; i++) if (!gifts.includes(i)) others.push(i);
     const deal = (slots, n) => { let out = []; while (out.length < n) out = out.concat(shuffle(slots, rnd)); return shuffle(out.slice(0, n), rnd); };
-    const gs = deal(gifts, w), os = deal(others, parts.length - w);
-    const balls = order.map((i, k) => { const s = win.has(i) ? gs.pop() : os.pop(), L = findLaunch(s, rnd); if (!L) throw new Error('launch'); return {i, s, x: L.x, vx: L.vx, vy: L.vy, off: LEAD + k * GAP, win: win.has(i) ? 1 : 0}; });
-    // 같은 칸에 쌓이는 높이: 칸에 들어서는 시각 순서
-    balls.forEach(c => { c._e = c.off + simulate(c, 0).enter * DT * 1000; });
-    balls.slice().sort((a, b) => a._e - b._e).forEach((c, k, arr) => { c.st = arr.slice(0, k).filter(o => o.s === c.s).length; });
-    let end = 0;
-    balls.forEach(c => { c.dur = Math.round(simulate(c, c.st).n * DT * 1000); delete c._e; end = Math.max(end, c.off + c.dur); });
-    return {id: 'r' + Math.floor(rnd() * 1e9).toString(36), at: Math.round(tnow), w, n: parts.length, gifts, balls, end: end + TAIL};
+    const gs = deal(gifts, w), os = deal(others, N - w), nf = Math.min(FIN, N), lastWin = Math.max(...order.map((i, k) => win.has(i) ? k : -1));
+    const balls = order.map((i, k) => {
+      const s = win.has(i) ? gs.pop() : os.pop(), f = k >= N - nf && k <= lastWin, L = findLaunch(s, rnd, f ? want : 1, gifts); if (!L) throw new Error('launch');
+      const c = {i, s, x: L.x, vx: L.vx, vy: L.vy, win: win.has(i) ? 1 : 0}; if (f){ c.f = 1; if (L.sl) c.sl = L.sl; } return c; });
+    // 겹쳐 떨어지는 구슬끼리는 칸에 들어서는 시각 순서로 쌓음
+    const settle = g => { g.forEach(c => { c._e = c.off + timeOf(c, simulate(c, 0).enter); });
+      g.slice().sort((a, b) => a._e - b._e).forEach((c, k, arr) => { c.st = balls.filter(o => o.s === c.s && o.st !== undefined && !g.includes(o)).length + arr.slice(0, k).filter(o => o.s === c.s).length; });
+      g.forEach(c => { c.dur = Math.round(timeOf(c, simulate(c, c.st).n)); delete c._e; }); return Math.max(...g.map(c => c.off + c.dur)); };
+    let t = LEAD; const head = balls.slice(0, N - nf), fin = balls.slice(N - nf), nr = {id: 'r' + Math.floor(rnd() * 1e9).toString(36), at: Math.round(tnow), w, n: N, gifts, balls};
+    if (head.length){ head.forEach((c, k) => { c.off = LEAD + k * GAP; }); t = settle(head) + 500; nr.fin = {at: t, n: nf}; t += FIN_MS; }
+    fin.filter(c => c.f).forEach(c => { c.off = t + CALL; t = settle([c]) + (c.win ? WIN_MS : LOSE_MS); });
+    const rest = fin.filter(c => !c.f); if (rest.length){ rest.forEach((c, k) => { c.off = t + 350 + k * 450; }); t = settle(rest); }   // 선물이 다 나간 뒤 남은 구슬은 빠르게
+    nr.end = Math.round(t) + TAIL; return nr;
   }
 
   // ── 소리 · 진동
@@ -219,6 +246,15 @@ const PB = (() => {
   }
   const tick = h => { const n = performance.now(); if (n - lastTick < 28) return; lastTick = n; if (h.floor) tone(190, .09, .12, 'sine'); else tone(1900 + Math.random() * 900, .045, Math.min(.1, h.v / 4200)); };
   const bells = () => [784, 988, 1175, 1568].forEach((f, k) => tone(f, .7, .11, 'sine', k * .09));
+  const fanfare = () => { [523, 659, 784].forEach((f, k) => tone(f, .16, .12, 'triangle', k * .11)); [1047, 1319, 1568].forEach(f => tone(f, 1.5, .09, 'triangle', .34)); [2093, 2637, 3136, 2637, 3136].forEach((f, k) => tone(f, .5, .05, 'sine', .5 + k * .13)); };
+  const womp = () => { tone(330, .22, .1, 'triangle'); tone(247, .5, .1, 'triangle', .2); };
+  const heart = () => { tone(62, .16, .34, 'sine'); tone(54, .2, .26, 'sine', .17); };
+  let NB = null;
+  function drum(ms){   // 두구두구: 짧은 잡음을 점점 크게
+    if (!AC) return;
+    try { if (!NB){ NB = AC.createBuffer(1, AC.sampleRate * .06, AC.sampleRate); const d = NB.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / d.length, 3); }
+      const n = Math.floor(ms / 42); for (let k = 0; k <= n; k++){ const b = AC.createBufferSource(), f = AC.createBiquadFilter(), g = AC.createGain(); b.buffer = NB; f.type = 'lowpass'; f.frequency.value = 900; g.gain.value = k === n ? .8 : .1 + .26 * k / n; b.connect(f); f.connect(g); g.connect(AC.destination); b.start(AC.currentTime + k * .042); } } catch(e){}
+  }
   const thud = () => tone(150, .16, .1, 'sine');
   const buzz = p => { try { if (navigator.vibrate) navigator.vibrate(p); } catch(e){} };
 
@@ -234,11 +270,12 @@ const PB = (() => {
     c.fillStyle = '#c99a35'; rr(c, x - 3.4, y - BR - 2.6, 6.8, 4.4, 1.2); c.fill();
     c.fillStyle = '#17120a'; const n = PEOPLE[i]; c.font = '900 ' + (n.length > 2 ? 9.6 : 11.4) + 'px "Noto Sans KR",sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(n, x, y + 1);
   }
-  function gift(c, x, y, s){
+  function gift(c, x, y, s, open){   // open 0~1: 뚜껑이 튀어 오름
     c.fillStyle = '#C6391F'; rr(c, x - s, y - s * .55, s * 2, s * 1.45, 2); c.fill();
-    c.fillStyle = '#DD4E31'; rr(c, x - s * 1.14, y - s * .95, s * 2.28, s * .52, 1.6); c.fill();
-    c.fillStyle = '#F3D489'; c.fillRect(x - s * .17, y - s * .95, s * .34, s * 1.85);
-    c.strokeStyle = '#F3D489'; c.lineWidth = s * .2; c.beginPath(); c.ellipse(x - s * .42, y - s * 1.22, s * .4, s * .24, .5, 0, 6.2832); c.stroke(); c.beginPath(); c.ellipse(x + s * .42, y - s * 1.22, s * .4, s * .24, -.5, 0, 6.2832); c.stroke();
+    c.fillStyle = '#F3D489'; c.fillRect(x - s * .17, y - s * .55, s * .34, s * 1.45);
+    c.save(); if (open){ c.translate(x + s * open * .9, y - s * .7 - s * 2.6 * open); c.rotate(open * .7); c.translate(-x, -(y - s * .7)); }
+    c.fillStyle = '#DD4E31'; rr(c, x - s * 1.14, y - s * .95, s * 2.28, s * .52, 1.6); c.fill(); c.fillStyle = '#F3D489'; c.fillRect(x - s * .17, y - s * .95, s * .34, s * .52);
+    c.strokeStyle = '#F3D489'; c.lineWidth = s * .2; c.beginPath(); c.ellipse(x - s * .42, y - s * 1.22, s * .4, s * .24, .5, 0, 6.2832); c.stroke(); c.beginPath(); c.ellipse(x + s * .42, y - s * 1.22, s * .4, s * .24, -.5, 0, 6.2832); c.stroke(); c.restore();
   }
   const BULB = ['#FF6B4A', '#FFD76B', '#8FE0B0', '#9AD8F2'];
   function drawBoard(c, dpr, gifts){
@@ -278,60 +315,104 @@ const PB = (() => {
       c.fillStyle = 'rgba(255,255,255,.85)'; c.beginPath(); c.arc(p.x - 1.2, p.y - 1.3, 1.1, 0, 6.2832); c.fill();
     });
   }
-  // 판 하나 붙이기. 시각(clock)만으로 모든 구슬 위치가 정해져서, 늦게 들어오거나 화면을 껐다 켜도 같은 장면이 됨
+  // 판 하나 붙이기. 시각(clock)만으로 모든 구슬 위치·연출이 정해져서, 늦게 들어오거나 화면을 껐다 켜도 같은 장면이 됨
+  const ease = v => { v = Math.max(0, Math.min(1, v)); return v * v * (3 - 2 * v); };
   function mount(cv, run, opts){
-    const ctx = cv.getContext('2d'), bg = document.createElement('canvas'), dpr = Math.min(3, window.devicePixelRatio || 1);
+    const ctx = cv.getContext('2d'), bg = document.createElement('canvas'), dpr = Math.min(3, window.devicePixelRatio || 1), FONT = 'px "Noto Sans KR",sans-serif';
+    const calm = !!(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches);
     cv.width = bg.width = W * dpr; cv.height = bg.height = H * dpr; cv.style.aspectRatio = W + ' / ' + H;
-    const gifts = list(run.gifts), F = list(run.balls).map(c => ({c, b: ball(c, c.st), landed: false})).sort((p, q) => p.c.off - q.c.off);
-    const glow = PINS.map(() => 0), lamp = Array(NS).fill(0), pops = [], flakes = Array.from({length: 26}, () => ({x: Math.random() * W, y: Math.random() * H, r: .8 + Math.random() * 1.6, v: 12 + Math.random() * 22, p: Math.random() * 6}));
-    let last = 0, chute = W / 2, alive = true, seen = false, t = 0;
-    drawBoard(bg.getContext('2d'), dpr, gifts);
-    if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => drawBoard(bg.getContext('2d'), dpr, gifts));
+    const gifts = list(run.gifts), F = list(run.balls).map(c => { c = Object.assign({}, c, c.sl ? {sl: list(c.sl)} : {}); return {c, b: ball(c, c.st), fr: 0, landed: false}; }).sort((p, q) => p.c.off - q.c.off);
+    const glow = PINS.map(() => 0), lamp = Array(NS).fill(0), pops = [], bits = [], flakes = Array.from({length: 26}, () => ({x: Math.random() * W, y: Math.random() * H, r: .8 + Math.random() * 1.6, v: 12 + Math.random() * 22, p: Math.random() * 6}));
+    // 소리 예약: 때가 되면 한 번씩. 늦게 들어왔으면 지나간 소리는 건너뜀
+    const cues = []; if (run.fin) cues.push([run.fin.at, () => tone(196, .9, .12, 'triangle')]);
+    F.filter(f => f.c.f).forEach(({c}) => { cues.push([c.off - CALL, () => { drum(CALL - 60); if (opts.me && opts.me() === c.i) buzz([60, 60, 60]); }]);
+      if (c.sl) for (let t = timeOf(c, c.sl[0]); t < timeOf(c, c.sl[1]); t += 520) cues.push([c.off + t, heart]); });
+    cues.sort((a, b) => a[0] - b[0]);
+    let last = 0, chute = W / 2, alive = true, seen = false, t = 0, cue = 0;
+    const paint = () => drawBoard(bg.getContext('2d'), dpr, gifts); paint();
+    if (document.fonts && document.fonts.ready) document.fonts.ready.then(paint);
+    const burst = (x, y, n, v) => { for (let k = 0; k < n; k++){ const a = Math.random() * 6.2832, q = v * (.35 + Math.random() * .65); bits.push({x, y, vx: Math.cos(a) * q, vy: Math.sin(a) * q - v * .55, r: 2 + Math.random() * 3.4, c: ['#FFDF8A', '#DD4E31', '#F5F2EC', '#8FE0B0', '#9AD8F2'][k % 5], a: 1, s: Math.random() * 6, sq: k % 3}); } };
+    // 지금이 마지막 구간의 어느 장면인지
+    function stage(el){
+      if (run.fin && el >= run.fin.at && el < run.fin.at + FIN_MS) return {k: 'fin', p: (el - run.fin.at) / FIN_MS};
+      for (const {c} of F) if (c.f){ const land = c.off + c.dur;
+        if (el >= c.off - CALL && el < c.off) return {k: 'call', c, p: (el - c.off + CALL) / CALL};
+        if (el >= c.off && el < land) return {k: 'drop', c, t: el - c.off};
+        if (el >= land && el < land + (c.win ? WIN_MS : LOSE_MS)) return {k: c.win ? 'win' : 'lose', c, t: el - land}; }
+      return null;
+    }
+    const left = el => run.w - F.filter(f => f.c.win && el >= f.c.off + f.c.dur).length;
     function advance(el, dt){
+      while (cue < cues.length && el >= cues[cue][0]){ if (el - cues[cue][0] < 260) cues[cue][1](); cue++; }
       for (const f of F){
         if (f.landed || el < f.c.off) continue;
-        const want = Math.floor((el - f.c.off) / 1000 / DT), late = want - f.b.n > 90;
+        const q = stepsAt(f.c, el - f.c.off), want = Math.floor(q), late = want - f.b.n > 90, slow = f.c.sl && f.b.n > f.c.sl[0] && f.b.n < f.c.sl[1]; f.fr = q - want;
         while (f.b.n < want && !f.b.done){
           const hits = []; step(f.b, late ? null : hits);
-          for (const h of hits){ if (h.pin >= 0) glow[h.pin] = 1; tick(h); }
+          for (const h of hits){ if (h.pin >= 0) glow[h.pin] = 1; if (slow && !h.floor){ tone(520, .3, .12, 'triangle'); burst(h.x, h.y, 5, 60); } else tick(h); }
         }
         if (f.b.done){
-          f.landed = true; if (late || el - f.c.off - f.c.dur > 1500) { if (opts.onLand) opts.onLand(f.c, true); continue; }
-          lamp[f.c.s] = 1; pops.push({s: f.c.s, i: f.c.i, win: f.c.win, a: 1});
-          if (f.c.win){ bells(); if (opts.me && opts.me() === f.c.i) buzz([80, 50, 80, 50, 200]); } else thud();
-          if (opts.onLand) opts.onLand(f.c, false);
+          const c = f.c; f.landed = true; if (late || el - c.off - c.dur > 1500){ if (opts.onLand) opts.onLand(c, true); continue; }
+          lamp[c.s] = 1; const x = c.s * SW + SW / 2;
+          if (c.win){ burst(x, DIV_TOP + 40, c.f ? 90 : 26, c.f ? 420 : 230); if (c.f) fanfare(); else { bells(); pops.push({s: c.s, i: c.i, win: 1, a: 1}); } if (opts.me && opts.me() === c.i) buzz([80, 50, 80, 50, 200]); }
+          else { pops.push({s: c.s, i: c.i, win: 0, big: c.f, a: 1}); if (c.f) womp(); else thud(); }
+          if (opts.onLand) opts.onLand(c, false);
         }
       }
       for (let i = 0; i < glow.length; i++) if (glow[i] > 0) glow[i] = Math.max(0, glow[i] - dt * 2.4);
       for (let i = 0; i < NS; i++) if (lamp[i] > 0) lamp[i] = Math.max(0, lamp[i] - dt * .9);
       for (let i = pops.length - 1; i >= 0; i--){ pops[i].a -= dt * (pops[i].win ? .5 : .9); if (pops[i].a <= 0) pops.splice(i, 1); }
+      for (let i = bits.length - 1; i >= 0; i--){ const b = bits[i]; b.vy += 520 * dt; b.x += b.vx * dt; b.y += b.vy * dt; b.s += dt * 7; b.a -= dt * .55; if (b.a <= 0 || b.y > H + 10) bits.splice(i, 1); }
       for (const f of flakes){ f.y += f.v * dt; f.p += dt; if (f.y > DIV_TOP + 10){ f.y = -4; f.x = Math.random() * W; } }
     }
+    const at = f => f.b.slot >= 0 && f.b.done ? [f.b.x, f.b.y] : [f.b.px + (f.b.x - f.b.px) * f.fr, f.b.py + (f.b.y - f.b.py) * f.fr];   // 느릴 때도 매끄럽게: 걸음 사이를 이어 줌
+    function camera(el, sg){   // 칸 앞에서 확대. [배율, 중심x, 중심y]
+      if (calm || !sg || !sg.c || !sg.c.sl || sg.k === 'call') return [1, W / 2, H / 2];
+      const c = sg.c, T = el - c.off, a = timeOf(c, c.sl[0]), b = timeOf(c, c.sl[1]), k = ease((T - a + 260) / 420) * (1 - ease((T - b - 260) / 460));
+      if (k <= 0) return [1, W / 2, H / 2];
+      const f = F.find(o => o.c.i === c.i), p = f ? at(f) : [W / 2, DIV_TOP], z = 1 + k * 1.05, hw = W / 2 / z, hh = H / 2 / z;
+      return [z, Math.max(hw, Math.min(W - hw, W / 2 + (p[0] - W / 2) * k)), Math.max(hh, Math.min(H - hh, H / 2 + (p[1] + 14 - H / 2) * k))];
+    }
+    function text(s, x, y, size, col, max){ ctx.font = '900 ' + size + FONT; const m = ctx.measureText(s).width; if (max && m > max){ size = size * max / m; ctx.font = '900 ' + size + FONT; } ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.lineJoin = 'round'; ctx.lineWidth = Math.max(4, size * .16); ctx.strokeStyle = 'rgba(6,24,20,.85)'; ctx.strokeText(s, x, y); ctx.fillStyle = col; ctx.fillText(s, x, y); }
     function frame(el){
-      ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.drawImage(bg, 0, 0); ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      const me = opts.me ? opts.me() : -1;
+      const me = opts.me ? opts.me() : -1, sg = stage(el), [z, zx, zy] = camera(el, sg), base = () => ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx.setTransform(dpr * z, 0, 0, dpr * z, dpr * (W / 2 - zx * z), dpr * (H / 2 - zy * z)); ctx.drawImage(bg, 0, 0, W, H);
       ctx.fillStyle = 'rgba(255,255,255,.55)'; for (const f of flakes){ ctx.beginPath(); ctx.arc(f.x + Math.sin(f.p) * 6, f.y, f.r, 0, 6.2832); ctx.fill(); }
       PINS.forEach((p, i) => { const a = Math.max(glow[i], .16 + .16 * Math.sin(t * 1.7 + i * 1.9)); if (a < .06) return; const r = 8 + glow[i] * 8, g = ctx.createRadialGradient(p.x, p.y, 1, p.x, p.y, r); g.addColorStop(0, BULB[i % 4]); g.addColorStop(1, 'rgba(255,255,255,0)'); ctx.globalAlpha = Math.min(.9, a); ctx.fillStyle = g; ctx.fillRect(p.x - r, p.y - r, r * 2, r * 2); });
       ctx.globalAlpha = 1;
       for (let i = 0; i < NS; i++) if (lamp[i] > 0 && gifts.includes(i)){ const x = i * SW + SW / 2, g = ctx.createRadialGradient(x, DIV_TOP + 70, 4, x, DIV_TOP + 70, 120); g.addColorStop(0, 'rgba(255,224,130,' + lamp[i] * .8 + ')'); g.addColorStop(1, 'rgba(255,200,90,0)'); ctx.fillStyle = g; ctx.fillRect(x - 60, DIV_TOP - 60, 120, FLOOR - DIV_TOP + 60); }
-      for (const f of F) if (f.landed) ornament(ctx, f.c.s * SW + SW / 2 + (f.c.st % 2 ? 1.6 : -1.6), FLOOR - BR - f.c.st * (2 * BR + 1), f.c.i, false, f.c.i === me);
+      const rest = f => ornament(ctx, f.c.s * SW + SW / 2 + (f.c.st % 2 ? 1.6 : -1.6), FLOOR - BR - f.c.st * (2 * BR + 1), f.c.i, false, f.c.i === me);
+      for (const f of F) if (f.landed) rest(f);
       // 투입구
-      const nx = F.find(f => el < f.c.off), holdNow = nx && el > nx.c.off - HOLD;
-      if (nx && el > LEAD - 900) chute += (nx.c.x - chute) * .22;
-      if (holdNow) ornament(ctx, chute, 38, nx.c.i, false, nx.c.i === me);
+      const nx = F.find(f => el < f.c.off), hold = nx && el > nx.c.off - (nx.c.f ? CALL : HOLD), dim = sg && (sg.k === 'call' || sg.k === 'fin') ? ease(sg.p * 6) * ease((1 - sg.p) * 7) : 0;
+      if (nx && el > LEAD - 900 && (!nx.c.f || hold)) chute += (nx.c.x - chute) * .2;
+      if (dim > 0){ ctx.fillStyle = 'rgba(4,16,13,' + .62 * dim + ')'; ctx.fillRect(0, 0, W, H); }
+      const shake = hold && nx.c.f && !calm ? Math.sin(t * 46) * 1.8 * (sg && sg.p ? sg.p : 0) : 0;
+      if (hold) ornament(ctx, chute + shake, 38, nx.c.i, false, nx.c.i === me);
       const cg = ctx.createLinearGradient(chute - 24, 0, chute + 24, 0); cg.addColorStop(0, '#8d2412'); cg.addColorStop(.5, '#DD4E31'); cg.addColorStop(1, '#8d2412');
       ctx.fillStyle = cg; ctx.beginPath(); ctx.moveTo(chute - 23, 8); ctx.lineTo(chute + 23, 8); ctx.lineTo(chute + 19, 24); ctx.lineTo(chute - 19, 24); ctx.closePath(); ctx.fill();
       ctx.fillStyle = '#fff'; rr(ctx, chute - 26, 4, 52, 8, 4); ctx.fill();
-      for (const f of F) if (!f.landed && el >= f.c.off && f.c.i !== me) ornament(ctx, f.b.x, f.b.y, f.c.i, true, false);
-      for (const f of F) if (!f.landed && el >= f.c.off && f.c.i === me) ornament(ctx, f.b.x, f.b.y, f.c.i, true, true);
-      for (const p of pops){
-        const s = p.win ? full(p.i) + ' 당첨!' : '꽝'; ctx.font = '900 ' + (p.win ? 22 : 15) + 'px "Noto Sans KR",sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-        const hw = ctx.measureText(s).width / 2 + 8, x = Math.max(hw, Math.min(W - hw, p.s * SW + SW / 2)), y = DIV_TOP - 18 - (1 - p.a) * 46; ctx.globalAlpha = Math.min(1, p.a * 1.6);
-        ctx.lineWidth = 5; ctx.lineJoin = 'round'; ctx.strokeStyle = 'rgba(6,24,20,.9)'; ctx.strokeText(s, x, y); ctx.fillStyle = p.win ? '#FFDF8A' : '#cfdadb'; ctx.fillText(s, x, y); ctx.globalAlpha = 1;
+      for (const mine of [false, true]) for (const f of F) if (!f.landed && el >= f.c.off && (f.c.i === me) === mine){ const [x, y] = at(f); ornament(ctx, x, y, f.c.i, true, mine); }
+      // 슬로모션 동안 가장자리를 어둡게
+      if (z > 1.02){ const k = (z - 1) / 1.05, r1 = W / z * .72, g = ctx.createRadialGradient(zx, zy, r1 * .45, zx, zy, r1 * 1.25); g.addColorStop(0, 'rgba(4,14,11,0)'); g.addColorStop(1, 'rgba(4,14,11,' + .72 * k + ')'); ctx.fillStyle = g; ctx.fillRect(0, 0, W, H); }
+      // 당첨 순간: 판이 어두워지고 그 칸만 조명, 선물 상자가 열림
+      const won = sg && sg.k === 'win' ? sg : null, wk = won ? ease(won.t / 220) * ease((WIN_MS - won.t) / 420) : 0;
+      if (won){
+        const x = won.c.s * SW + SW / 2, me2 = F.find(f => f.c.i === won.c.i);
+        ctx.save(); ctx.beginPath(); ctx.rect(-10, -10, W + 20, H + 20); ctx.moveTo(x - 10, -10); ctx.lineTo(x - SW / 2 - 6, H + 10); ctx.lineTo(x + SW / 2 + 6, H + 10); ctx.lineTo(x + 10, -10); ctx.closePath(); ctx.fillStyle = 'rgba(4,14,11,' + .8 * wk + ')'; ctx.fill('evenodd'); ctx.restore();
+        const lg = ctx.createLinearGradient(0, 0, 0, H); lg.addColorStop(0, 'rgba(255,226,140,' + .5 * wk + ')'); lg.addColorStop(1, 'rgba(255,214,110,' + .2 * wk + ')'); ctx.fillStyle = lg; ctx.beginPath(); ctx.moveTo(x - 10, 0); ctx.lineTo(x - SW / 2 - 6, H); ctx.lineTo(x + SW / 2 + 6, H); ctx.lineTo(x + 10, 0); ctx.closePath(); ctx.fill();
+        if (me2 && me2.landed) rest(me2); gift(ctx, x, DIV_TOP + 44, 9 + 7 * ease(won.t / 260), ease(won.t / 520));
       }
+      for (const b of bits){ ctx.globalAlpha = Math.min(1, b.a * 1.5); ctx.fillStyle = b.c; if (b.sq){ ctx.save(); ctx.translate(b.x, b.y); ctx.rotate(b.s); ctx.fillRect(-b.r, -b.r * .55, b.r * 2, b.r * 1.1); ctx.restore(); } else { ctx.beginPath(); ctx.arc(b.x, b.y, b.r * .8, 0, 6.2832); ctx.fill(); } }
+      ctx.globalAlpha = 1;
+      for (const p of pops){ const s = p.win ? full(p.i) + ' 당첨!' : '꽝', size = p.win ? 22 : p.big ? 34 : 15; ctx.font = '900 ' + size + FONT; const hw = ctx.measureText(s).width / 2 + 8, x = Math.max(hw, Math.min(W - hw, p.s * SW + SW / 2)); ctx.globalAlpha = Math.min(1, p.a * 1.6); text(s, x, DIV_TOP - 18 - (1 - p.a) * 46, size, p.win ? '#FFDF8A' : '#cfdadb'); ctx.globalAlpha = 1; }
+      base();
+      if (won){ const g = calm ? 1 : 1 + .7 * (1 - ease(won.t / 200)); ctx.globalAlpha = wk; text(full(won.c.i), W / 2, H * .3, 66 * g, '#FFDF8A', (W - 36) * g); text('당첨!', W / 2, H * .3 + 66, 50 * g, '#fff'); ctx.globalAlpha = 1; }
+      if (sg && sg.k === 'call'){ ctx.globalAlpha = dim; text('다음은…', W / 2, H * .28, 22, '#F5F2EC'); if (sg.p > .3){ const q = ease((sg.p - .3) * 7), g = calm ? 1 : 1.5 - .5 * q; ctx.globalAlpha = dim * q; text(full(sg.c.i) + (sg.c.i === me ? ' (나!)' : ''), W / 2, H * .28 + 52, 54 * g, sg.c.i === me ? '#FF9A80' : '#FFDF8A', (W - 40) * g); ctx.globalAlpha = dim; } text('남은 선물 ' + left(el) + '개', W / 2, H * .28 + 104, 19, '#F5F2EC'); ctx.globalAlpha = 1; }
+      if (sg && sg.k === 'fin'){ ctx.globalAlpha = dim; text('이제 마지막 ' + run.fin.n + '명', W / 2, H * .32, 48, '#FFDF8A', W - 40); text('남은 선물 ' + left(el) + '개', W / 2, H * .32 + 56, 26, '#F5F2EC'); ctx.globalAlpha = 1; }
       if (el < LEAD - HOLD){
         const k = Math.max(1, Math.min(3, Math.ceil((LEAD - HOLD - el) / 1000))), fr = ((LEAD - HOLD - el) / 1000) % 1;
-        ctx.fillStyle = 'rgba(6,24,20,.5)'; ctx.fillRect(0, 0, W, H); ctx.font = '900 ' + (130 + fr * 30) + 'px "Noto Sans KR",sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillStyle = '#FFDF8A'; ctx.fillText(k, W / 2, H * .44);
+        ctx.fillStyle = 'rgba(6,24,20,.5)'; ctx.fillRect(0, 0, W, H); ctx.font = '900 ' + (130 + fr * 30) + FONT; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillStyle = '#FFDF8A'; ctx.fillText(k, W / 2, H * .44);
       }
     }
     function loop(ts){
@@ -341,9 +422,9 @@ const PB = (() => {
       advance(el, dt); frame(el); requestAnimationFrame(loop);
     }
     requestAnimationFrame(loop);
-    return {stop: () => { alive = false; }, landed: () => F.filter(f => f.landed).map(f => f.c), flying: el => F.filter(f => !f.landed && el >= f.c.off).map(f => f.c.i)};
+    return {stop: () => { alive = false; }, landed: () => F.filter(f => f.landed).map(f => f.c), flying: el => F.filter(f => !f.landed && el >= f.c.off).map(f => f.c.i), stage};
   }
-  return {makeRun, simulate, findLaunch, giftSlots, mount, audio, buzz, TONES, NS, LEAD};
+  return {makeRun, simulate, findLaunch, stepsAt, timeOf, giftSlots, mount, audio, buzz, TONES, NS, LEAD};
 })();
 window.__PB = PB;
 
@@ -487,11 +568,14 @@ function bindRun(){
 const winList = (ws, title) => `<div class="card"><div class="h2">${title}</div><div class="wl${ws.length > 6 ? ' many' : ''}">${ws.map((i, k) => `<div class="wr${MODE === 'player' && i === myI ? ' me' : ''}"><i>${k + 1}</i><span>${esc(full(i))}</span></div>`).join('')}</div></div>`;
 function tickRun(){
   const r = run(); if (!view || !r || !$('say')) return;
-  const el = now() - r.at, done = over(), say = $('say'), got = view.landed(), mine = MODE === 'player' ? list(r.balls).find(c => c.i === myI) : null;
+  const el = now() - r.at, done = over(), say = $('say'), got = view.landed(), sg = view.stage(el), mine = MODE === 'player' ? list(r.balls).find(c => c.i === myI) : null;
   let t, win = false;
   if (el < PB.LEAD - 500) t = `${r.n}명 중 ${r.w}명 당첨!`;
   else if (done) t = '추첨이 끝났어요';
+  else if (sg && sg.k === 'fin') t = '이제부터 한 명씩!';
+  else if (sg && sg.k === 'call') t = MODE === 'player' && sg.c.i === myI ? '내 차례!' : '두구두구…';
   else if (mine && view.flying(el).includes(myI)) t = '내 구슬이 떨어진다!';
+  else if (sg && sg.k === 'drop') t = full(sg.c.i) + '…';
   else if (lastMsg){ win = !!lastMsg.win; t = full(lastMsg.i) + (win ? ' 당첨!' : ' 꽝'); }
   else t = mine ? '빨간 테두리가 내 구슬이에요' : '선물 칸에 들어가면 당첨!';
   if (say.textContent !== t) say.textContent = t; const cls = 'say' + (win ? ' win' : ''); if (say.className !== cls) say.className = cls;
