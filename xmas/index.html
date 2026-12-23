@@ -32,12 +32,12 @@ h1{margin:0;font-size:34px;font-weight:900;letter-spacing:-1px;line-height:1.2}
 .btn.on{background:none;border:2px solid var(--gold);color:var(--gold)}
 .big{min-height:76px;font-size:26px}
 .foot{margin-top:auto;display:flex;flex-direction:column;gap:8px}
-.grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
-.pk{min-height:58px;border-radius:12px;border:1px solid var(--line);background:rgba(245,242,236,.06);color:var(--ivory);font-size:15px;font-weight:700;padding:0 2px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px}
+.grid{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:8px}
+.pk{min-height:clamp(46px,7dvh,58px);border-radius:12px;border:1px solid var(--line);background:rgba(245,242,236,.06);color:var(--ivory);font-size:15px;font-weight:700;padding:0 2px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px}
 .pk small{font-size:10px;font-weight:700;color:var(--gold)}
 .pk.on{background:var(--ivory);color:var(--ink);border-color:var(--ivory);box-shadow:inset 0 -4px 0 var(--red)}
 .pk.on small{color:#6B7280}
-.tree{width:100%;display:block;max-height:52dvh}
+.tree{width:100%;display:block;max-height:50dvh}
 .tree [data-t]{cursor:pointer}
 .cnt{display:flex;align-items:baseline;justify-content:center;gap:8px;font-variant-numeric:tabular-nums}
 .cnt b{font-size:40px;font-weight:900;line-height:1;color:var(--gold)}
@@ -47,10 +47,13 @@ h1{margin:0;font-size:34px;font-weight:900;letter-spacing:-1px;line-height:1.2}
 .step button:disabled{opacity:.3}
 .step .v{font-size:40px;font-weight:900;font-variant-numeric:tabular-nums;line-height:1.1;text-align:center;flex:1}
 .step .v small{font-size:16px;font-weight:700}
-.cab{position:relative;margin:0 auto;border-radius:18px;padding:7px;background:#081A15;box-shadow:0 8px 22px rgba(0,0,0,.4);width:min(100%,calc((100dvh - 176px) * .6226))}
+.cab{position:relative;margin:0 auto;border-radius:18px;padding:7px;background:#081A15;box-shadow:0 8px 22px rgba(0,0,0,.4);width:min(100%,calc((100dvh - 232px) * .6226))}
 .cab canvas{display:block;width:100%;border-radius:12px}
-.say{min-height:48px;display:flex;align-items:center;justify-content:center;text-align:center;font-size:17px;font-weight:900;line-height:1.35}
+.say{min-height:40px;display:flex;align-items:center;justify-content:center;text-align:center;font-size:17px;font-weight:900;line-height:1.35}
 .say.win{color:var(--gold)}
+.left{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.left div{display:flex;align-items:baseline;justify-content:center;gap:8px;border:1px solid var(--line);background:rgba(8,26,21,.55);border-radius:12px;padding:7px 8px;font-size:13px;font-weight:700;color:var(--sub);white-space:nowrap}
+.left b{font-size:24px;font-weight:900;line-height:1.1;color:var(--gold);font-variant-numeric:tabular-nums}
 .mine{border-radius:14px;padding:16px;text-align:center;font-size:24px;font-weight:900;line-height:1.3}
 .mine.win{background:var(--red);color:#fff}
 .mine.lose{border:1px solid var(--line)}
@@ -86,11 +89,14 @@ main.done .cab{order:9}
   main.wide .tree{max-height:calc(100dvh - 64px - 6vh)}
   body.board .say{font-size:5vh;min-height:13vh;justify-content:flex-start;text-align:left}
   body.board .wr{font-size:4vh;padding:1.3vh 0} body.board .wr i{width:5vh}
+  body.board .left div{font-size:2.8vh;padding:1.2vh} body.board .left b{font-size:7vh}
   body.board .h2{font-size:2.2vh} body.board .sub{font-size:2.3vh}
   body.board .cnt{justify-content:flex-start} body.board .cnt b{font-size:14vh} body.board .cnt span{font-size:4vh}
   body.board h1{font-size:7vh} body.board .lead{font-size:2.8vh}
   main.done .cab{order:0}
   body.board .wl.many .wr{font-size:3.2vh;padding:1vh 0} body.board .wl.many .wr i{width:4.4vh}
+  body.board .wl.lots .wr{font-size:2.8vh;padding:.55vh 0}
+  main.wide .side:has(.lots){gap:1vh} main.wide .side:has(.lots) .say{min-height:9vh}
   main.solo{max-width:480px}
 }
 @media (prefers-reduced-motion:reduce){#snow{display:none}}
@@ -130,6 +136,7 @@ const HOST_HASH = 'e21651bcd4fce649dd14355c92bedfee270ff7e64154f6b142b173f25c32c
 
 const PEOPLE = ['위원장','수석','사무長','기획長','대협長','총무','조직','기획','정책','복지','산안','교문','홍部','손課','김次','이課'];
 const FULL = {'수석':'수석부위원장','손課':'손혜석과장','사무長':'사무처장','기획長':'기획처장','대협長':'대외협력본부장','총무':'총무국장','조직':'조직쟁의실장','기획':'기획국장','정책':'정책국장','복지':'복지국장','산안':'산안국장','교문':'교문국장','홍部':'홍수정부장','김次':'김종찬차장','이課':'이경현과장'};
+const ROWS = [2, 3, 3, 4, 4];             // 직제 순서대로 줄 나누기: 위원장·수석 / 처장·본부장 / 국장 / 국장 / 부장·과장·차장
 const HOST_I = PEOPLE.indexOf('총무');     // 사회자: 추첨에는 들어가고 준비 버튼은 없음 (자동 준비)
 const full = i => FULL[PEOPLE[i]] || PEOPLE[i];
 const esc = t => String(t == null ? '' : t).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
@@ -222,8 +229,8 @@ const PB = (() => {
     const deal = (slots, n) => { let out = []; while (out.length < n) out = out.concat(shuffle(slots, rnd)); return shuffle(out.slice(0, n), rnd); };
     const gs = deal(gifts, w), os = deal(others, N - w), nf = Math.min(FIN, N), lastWin = Math.max(...order.map((i, k) => win.has(i) ? k : -1));
     const balls = order.map((i, k) => {
-      const s = win.has(i) ? gs.pop() : os.pop(), f = k >= N - nf && k <= lastWin, L = findLaunch(s, rnd, f ? want : 1, gifts); if (!L) throw new Error('launch');
-      const c = {i, s, x: L.x, vx: L.vx, vy: L.vy, win: win.has(i) ? 1 : 0}; if (f){ c.f = 1; if (L.sl) c.sl = L.sl; } return c; });
+      const s = win.has(i) ? gs.pop() : os.pop(), f = k >= N - nf && k <= lastWin, sure = order.slice(k).every(j => win.has(j)), L = findLaunch(s, rnd, f && !sure ? want : 1, gifts); if (!L) throw new Error('launch');
+      const c = {i, s, x: L.x, vx: L.vx, vy: L.vy, win: win.has(i) ? 1 : 0}; if (f){ c.f = 1; if (sure) c.sure = 1; if (L.sl) c.sl = L.sl; } return c; });
     // 겹쳐 떨어지는 구슬끼리는 칸에 들어서는 시각 순서로 쌓음
     const settle = g => { g.forEach(c => { c._e = c.off + timeOf(c, simulate(c, 0).enter); });
       g.slice().sort((a, b) => a._e - b._e).forEach((c, k, arr) => { c.st = balls.filter(o => o.s === c.s && o.st !== undefined && !g.includes(o)).length + arr.slice(0, k).filter(o => o.s === c.s).length; });
@@ -341,7 +348,8 @@ const PB = (() => {
         if (el >= land && el < land + (c.win ? WIN_MS : LOSE_MS)) return {k: c.win ? 'win' : 'lose', c, t: el - land}; }
       return null;
     }
-    const left = el => run.w - F.filter(f => f.c.win && el >= f.c.off + f.c.dur).length;
+  // 아직 안 떨어진 사람(직제 순서로 줄 세워서 떨어질 순서는 안 드러남)과 남은 선물
+    const left = el => { const w = F.filter(f => el < f.c.off + f.c.dur); return {who: w.map(f => f.c.i).sort((a, b) => a - b), p: w.length, g: w.filter(f => f.c.win).length}; };
     function advance(el, dt){
       while (cue < cues.length && el >= cues[cue][0]){ if (el - cues[cue][0] < 260) cues[cue][1](); cue++; }
       for (const f of F){
@@ -408,8 +416,15 @@ const PB = (() => {
       for (const p of pops){ const s = p.win ? full(p.i) + ' 당첨!' : '꽝', size = p.win ? 22 : p.big ? 34 : 15; ctx.font = '900 ' + size + FONT; const hw = ctx.measureText(s).width / 2 + 8, x = Math.max(hw, Math.min(W - hw, p.s * SW + SW / 2)); ctx.globalAlpha = Math.min(1, p.a * 1.6); text(s, x, DIV_TOP - 18 - (1 - p.a) * 46, size, p.win ? '#FFDF8A' : '#cfdadb'); ctx.globalAlpha = 1; }
       base();
       if (won){ const g = calm ? 1 : 1 + .7 * (1 - ease(won.t / 200)); ctx.globalAlpha = wk; text(full(won.c.i), W / 2, H * .3, 66 * g, '#FFDF8A', (W - 36) * g); text('당첨!', W / 2, H * .3 + 66, 50 * g, '#fff'); ctx.globalAlpha = 1; }
-      if (sg && sg.k === 'call'){ ctx.globalAlpha = dim; text('다음은…', W / 2, H * .28, 22, '#F5F2EC'); if (sg.p > .3){ const q = ease((sg.p - .3) * 7), g = calm ? 1 : 1.5 - .5 * q; ctx.globalAlpha = dim * q; text(full(sg.c.i) + (sg.c.i === me ? ' (나!)' : ''), W / 2, H * .28 + 52, 54 * g, sg.c.i === me ? '#FF9A80' : '#FFDF8A', (W - 40) * g); ctx.globalAlpha = dim; } text('남은 선물 ' + left(el) + '개', W / 2, H * .28 + 104, 19, '#F5F2EC'); ctx.globalAlpha = 1; }
-      if (sg && sg.k === 'fin'){ ctx.globalAlpha = dim; text('이제 마지막 ' + run.fin.n + '명', W / 2, H * .32, 48, '#FFDF8A', W - 40); text('남은 선물 ' + left(el) + '개', W / 2, H * .32 + 56, 26, '#F5F2EC'); ctx.globalAlpha = 1; }
+      // 남은 사람 방울과 남은 선물 상자를 나란히: 몇 명 중 몇 개인지 한눈에
+      const odds = (y, now) => { const o = left(el), gap = Math.min(46, (W - 40) / Math.max(1, o.p)), k = Math.min(1.1, gap / 34);
+        text('남은 사람 ' + o.p + '명  ·  남은 선물 ' + o.g + '개', W / 2, y, 23, '#F5F2EC', W - 30);
+        o.who.forEach((i, q) => { const x = W / 2 + (q - (o.p - 1) / 2) * gap, on = i === now, m = k * (on ? 1.16 : 1); ctx.save(); ctx.translate(x, y + 44); ctx.scale(m, m); if (on){ ctx.strokeStyle = '#FFDF8A'; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(0, 0, BR + 2.4, 0, 6.2832); ctx.stroke(); } ornament(ctx, 0, 0, i, false, i === me && !on); ctx.restore(); });
+        const gg = Math.min(34, (W - 60) / Math.max(1, o.g)); for (let q = 0; q < o.g; q++) gift(ctx, W / 2 + (q - (o.g - 1) / 2) * gg, y + 90, Math.min(11, gg * .34), 0); };
+      if (sg && sg.k === 'call'){ const mineNow = sg.c.i === me; ctx.globalAlpha = dim; text(sg.c.sure ? (left(el).g > 1 ? '남은 선물은 모두 당첨!' : '마지막 선물의 주인공은…') : '다음은…', W / 2, H * .2, 22, '#F5F2EC');
+        if (sg.p > .3){ const q = ease((sg.p - .3) * 7), g = calm ? 1 : 1.5 - .5 * q; ctx.globalAlpha = dim * q; text(full(sg.c.i) + (mineNow ? ' (나!)' : ''), W / 2, H * .2 + 52, 54 * g, mineNow ? '#FF9A80' : '#FFDF8A', (W - 40) * g); ctx.globalAlpha = dim; }
+        odds(H * .2 + 112, sg.p > .3 ? sg.c.i : -1); ctx.globalAlpha = 1; }
+      if (sg && sg.k === 'fin'){ ctx.globalAlpha = dim; text('이제 마지막 ' + run.fin.n + '명', W / 2, H * .24, 50, '#FFDF8A', W - 40); odds(H * .24 + 66, -1); ctx.globalAlpha = 1; }
       if (el < LEAD - HOLD){
         const k = Math.max(1, Math.min(3, Math.ceil((LEAD - HOLD - el) / 1000))), fr = ((LEAD - HOLD - el) / 1000) % 1;
         ctx.fillStyle = 'rgba(6,24,20,.5)'; ctx.fillRect(0, 0, W, H); ctx.font = '900 ' + (130 + fr * 30) + FONT; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillStyle = '#FFDF8A'; ctx.fillText(k, W / 2, H * .44);
@@ -422,7 +437,7 @@ const PB = (() => {
       advance(el, dt); frame(el); requestAnimationFrame(loop);
     }
     requestAnimationFrame(loop);
-    return {stop: () => { alive = false; }, landed: () => F.filter(f => f.landed).map(f => f.c), flying: el => F.filter(f => !f.landed && el >= f.c.off).map(f => f.c.i), stage};
+    return {stop: () => { alive = false; }, landed: () => F.filter(f => f.landed).map(f => f.c), flying: el => F.filter(f => !f.landed && el >= f.c.off).map(f => f.c.i), stage, left};
   }
   return {makeRun, simulate, findLaunch, stepsAt, timeOf, giftSlots, mount, audio, buzz, TONES, NS, LEAD};
 })();
@@ -450,19 +465,19 @@ const over = () => { const r = run(); return !!r && now() > r.at + r.end; };
 const winners = r => list(r && r.balls).filter(c => c.win).sort((a, b) => (a.off + a.dur) - (b.off + b.dur)).map(c => c.i);
 const joined = () => myI >= 0 && P(myI) && P(myI).pid === DEV;
 
-// ───────── 준비 트리: 16명이 방울 하나씩. 준비하면 불이 켜짐 (1 + 3 + 5 + 7 = 16)
-const SPOT = []; [1, 3, 5, 7].forEach((n, r) => { for (let k = 0; k < n; k++) SPOT.push({x: 180 + (k - (n - 1) / 2) * 49, y: 86 + r * 60}); });
+// ───────── 준비 트리: 16명이 방울 하나씩, 직제대로 위에서 아래로. 준비하면 불이 켜짐
+const SPOT = []; ROWS.forEach((n, r) => { for (let k = 0; k < n; k++) SPOT.push({x: 180 + (k - (n - 1) / 2) * [54, 55, 68, 60, 76][r], y: 94 + r * 58}); });
 function tree(tap){
   const all = !notReady().length, star = 'M180 8l7.6 15.6 17.2 2.4-12.5 12 3 17-15.3-8.1-15.3 8.1 3-17-12.5-12 17.2-2.4z';
-  const layers = [[32, 116, 74], [76, 176, 122], [124, 236, 158], [176, 300, 178]].map(([a, b, h], k) => `<path d="M180 ${a}L${180 + h} ${b}H${180 - h}Z" fill="${['#2A8059','#237150','#1D6246','#18543C'][k]}" stroke="${['#2A8059','#237150','#1D6246','#18543C'][k]}" stroke-width="4" stroke-linejoin="round"/><path d="M${180 - h} ${b + 1}H${180 + h}" stroke="#F5F2EC" stroke-opacity=".5" stroke-width="4" stroke-linecap="round"/>`).reverse().join('');
+  const layers = [[32, 124, 92], [72, 182, 120], [124, 240, 142], [178, 298, 162], [232, 356, 178]].map(([a, b, h], k) => `<path d="M180 ${a}L${180 + h} ${b}H${180 - h}Z" fill="${['#2A8059','#25754F','#206A49','#1B5C41','#175039'][k]}" stroke="${['#2A8059','#25754F','#206A49','#1B5C41','#175039'][k]}" stroke-width="4" stroke-linejoin="round"/><path d="M${180 - h} ${b + 1}H${180 + h}" stroke="#F5F2EC" stroke-opacity=".5" stroke-width="4" stroke-linecap="round"/>`).reverse().join('');
   const balls = PEOPLE.map((n, i) => {
     const s = SPOT[i], o = isOut(i), rdy = !o && isReady(i), t = PB.TONES[i % 4], mine = MODE === 'player' && i === myI;
-    const body = rdy ? `<circle cx="${s.x}" cy="${s.y}" r="27" fill="${t[2]}" opacity=".3"/><circle cx="${s.x}" cy="${s.y}" r="20.5" fill="url(#o${i % 4})"/><rect x="${s.x - 4.5}" y="${s.y - 24}" width="9" height="5.5" rx="1.5" fill="#c99a35"/>`
-      : `<circle cx="${s.x}" cy="${s.y}" r="20.5" fill="${o ? 'none' : '#0E2A22'}" fill-opacity=".72" stroke="#F5F2EC" stroke-opacity="${o ? .22 : (isIn(i) ? .85 : .4)}" stroke-width="1.4" ${isIn(i) && !o ? '' : 'stroke-dasharray="3 3"'}/>`;
-    return `<g ${tap ? `data-t="${i}" role="button" tabindex="0" aria-label="${esc(full(i))} ${o ? '빠짐' : rdy ? '준비 완료' : isIn(i) ? '입장, 준비 전' : '아직 안 들어옴'}"` : ''}>${body}${mine ? `<circle cx="${s.x}" cy="${s.y}" r="23.5" fill="none" stroke="#FF5A3C" stroke-width="3"/>` : ''}
-      <text x="${s.x}" y="${s.y + 4.4}" text-anchor="middle" font-size="${n.length > 2 ? 11 : 12.5}" font-weight="900" fill="${rdy ? '#17120a' : '#F5F2EC'}" fill-opacity="${o ? .35 : (rdy || isIn(i) ? 1 : .6)}" ${o ? 'text-decoration="line-through"' : ''}>${n}</text></g>`; }).join('');
-  return `<svg class="tree" viewBox="0 0 360 324" role="img" aria-label="준비 트리"><defs>${PB.TONES.map((t, k) => `<radialGradient id="o${k}" cx=".34" cy=".3" r=".75"><stop offset="0" stop-color="${t[0]}"/><stop offset=".2" stop-color="${t[1]}"/><stop offset=".7" stop-color="${t[2]}"/><stop offset="1" stop-color="${t[3]}"/></radialGradient>`).join('')}</defs>
-    <rect x="164" y="296" width="32" height="24" rx="3" fill="#6b4527"/>${layers}
+    const body = rdy ? `<circle cx="${s.x}" cy="${s.y}" r="28.5" fill="${t[2]}" opacity=".3"/><circle cx="${s.x}" cy="${s.y}" r="22.5" fill="url(#o${i % 4})"/><rect x="${s.x - 4.5}" y="${s.y - 26}" width="9" height="5.5" rx="1.5" fill="#c99a35"/>`
+      : `<circle cx="${s.x}" cy="${s.y}" r="22.5" fill="${o ? 'none' : '#0E2A22'}" fill-opacity=".72" stroke="#F5F2EC" stroke-opacity="${o ? .22 : (isIn(i) ? .85 : .4)}" stroke-width="1.4" ${isIn(i) && !o ? '' : 'stroke-dasharray="3 3"'}/>`;
+    return `<g ${tap ? `data-t="${i}" role="button" tabindex="0" aria-label="${esc(full(i))} ${o ? '빠짐' : rdy ? '준비 완료' : isIn(i) ? '입장, 준비 전' : '아직 안 들어옴'}"` : ''}>${body}${mine ? `<circle cx="${s.x}" cy="${s.y}" r="25.5" fill="none" stroke="#FF5A3C" stroke-width="3"/>` : ''}
+      <text x="${s.x}" y="${s.y + 4.4}" text-anchor="middle" font-size="${n.length > 2 ? 12 : 14}" font-weight="900" fill="${rdy ? '#17120a' : '#F5F2EC'}" fill-opacity="${o ? .35 : (rdy || isIn(i) ? 1 : .6)}" ${o ? 'text-decoration="line-through"' : ''}>${n}</text></g>`; }).join('');
+  return `<svg class="tree" viewBox="0 0 360 382" role="img" aria-label="준비 트리"><defs>${PB.TONES.map((t, k) => `<radialGradient id="o${k}" cx=".34" cy=".3" r=".75"><stop offset="0" stop-color="${t[0]}"/><stop offset=".2" stop-color="${t[1]}"/><stop offset=".7" stop-color="${t[2]}"/><stop offset="1" stop-color="${t[3]}"/></radialGradient>`).join('')}</defs>
+    <rect x="164" y="352" width="32" height="26" rx="3" fill="#6b4527"/>${layers}
     ${all ? `<circle cx="180" cy="30" r="34" fill="#FFDF8A" opacity=".28"/>` : ''}<path d="${star}" fill="${all ? '#FFDF8A' : '#0E2A22'}" stroke="#E9C46A" stroke-width="1.6" stroke-linejoin="round"/>${balls}</svg>`;
 }
 const countHtml = () => `<div class="cnt"><b>${inList().length - notReady().length}</b><span>/ ${inList().length}명 준비</span></div>`;
@@ -493,7 +508,8 @@ function bindKey(){
   $('kGo').onclick = go; $('kIn').onkeydown = e => { if (e.key === 'Enter') go(); };
 }
 function pickView(){
-  const cells = PEOPLE.map((n, i) => `<button class="pk${pick === i ? ' on' : ''}" data-p="${i}" ${isOut(i) ? 'style="opacity:.4"' : ''}>${n}${i === HOST_I ? '<small>사회자</small>' : seated(i) ? '<small>입장함</small>' : ''}</button>`).join('');
+  const span = ROWS.flatMap(n => Array(n).fill(12 / n));
+  const cells = PEOPLE.map((n, i) => `<button class="pk${pick === i ? ' on' : ''}" data-p="${i}" style="grid-column:span ${span[i]}${isOut(i) ? ';opacity:.4' : ''}">${n}${i === HOST_I ? '<small>사회자</small>' : seated(i) ? '<small>입장함</small>' : ''}</button>`).join('');
   return `<div style="padding:14px 4px 6px"><h1>메리 크리스마스!<br>선물 추첨</h1><p class="lead">내 직책을 고르고 들어오면 준비 버튼이 나와요.</p></div>
     <div class="grid">${cells}</div><div class="err" id="pErr">${esc(note)}</div>
     <div class="foot"><button class="btn" id="pGo" ${pick < 0 ? 'disabled' : ''}>${pick < 0 ? '직책을 골라 주세요' : esc(full(pick)) + (seated(pick) ? ' · 이어서 들어가기' : ' · 들어가기')}</button></div>`;
@@ -557,7 +573,7 @@ async function start(){
   } catch(e){ console.warn(e); alert('시작이 안 됐어요. 연결을 확인하고 다시 눌러 주세요.'); render(true); }
 }
 function runView(){
-  return `<div class="cab"><canvas id="cv" aria-label="추첨 핀볼 판"></canvas></div><div class="side"><div class="say" id="say"></div><div id="res" style="display:contents"></div></div>`;
+  return `<div class="cab"><canvas id="cv" aria-label="추첨 핀볼 판"></canvas></div><div class="side"><div class="say" id="say"></div><div class="left" id="left"></div><div id="res" style="display:contents"></div></div>`;
 }
 let lastMsg = null;
 function bindRun(){
@@ -565,7 +581,7 @@ function bindRun(){
   view = PB.mount($('cv'), r, {clock: now, me: () => MODE === 'player' ? myI : -1, onLand: c => { lastMsg = {i: c.i, win: c.win}; }});
   tickRun();
 }
-const winList = (ws, title) => `<div class="card"><div class="h2">${title}</div><div class="wl${ws.length > 6 ? ' many' : ''}">${ws.map((i, k) => `<div class="wr${MODE === 'player' && i === myI ? ' me' : ''}"><i>${k + 1}</i><span>${esc(full(i))}</span></div>`).join('')}</div></div>`;
+const winList = (ws, title) => `<div class="card"><div class="h2">${title}</div><div class="wl${ws.length > 6 ? ' many' : ''}${ws.length > 10 ? ' lots' : ''}">${ws.map((i, k) => `<div class="wr${MODE === 'player' && i === myI ? ' me' : ''}"><i>${k + 1}</i><span>${esc(full(i))}</span></div>`).join('')}</div></div>`;
 function tickRun(){
   const r = run(); if (!view || !r || !$('say')) return;
   const el = now() - r.at, done = over(), say = $('say'), got = view.landed(), sg = view.stage(el), mine = MODE === 'player' ? list(r.balls).find(c => c.i === myI) : null;
@@ -579,6 +595,7 @@ function tickRun(){
   else if (lastMsg){ win = !!lastMsg.win; t = full(lastMsg.i) + (win ? ' 당첨!' : ' 꽝'); }
   else t = mine ? '빨간 테두리가 내 구슬이에요' : '선물 칸에 들어가면 당첨!';
   if (say.textContent !== t) say.textContent = t; const cls = 'say' + (win ? ' win' : ''); if (say.className !== cls) say.className = cls;
+  const o = view.left(el), lh = done ? '' : `<div>남은 사람 <b>${o.p}</b>명</div><div>남은 선물 <b>${o.g}</b>개</div>`, le = $('left'); if (le.dataset.h !== lh){ le.dataset.h = lh; le.innerHTML = lh; le.style.display = done ? 'none' : ''; }
   let h = '';
   if (done){
     const ws = winners(r);
@@ -587,7 +604,7 @@ function tickRun(){
     if (MODE === 'host') h += `<div class="foot"><button class="btn" id="again">당첨자 빼고 한 번 더</button><button class="btn line" id="reset">처음부터 다시 (당첨자도 다시 넣기)</button><div class="sub center">어느 쪽이든 모두 준비를 다시 눌러야 해요</div></div>`;
   } else if (MODE !== 'player'){
     const ws = got.filter(c => c.win).sort((a, b) => (a.off + a.dur) - (b.off + b.dur)).map(c => c.i);
-    h = ws.length ? winList(ws, `당첨 ${ws.length} / ${r.w}명`) : `<div class="card"><div class="h2">당첨 0 / ${r.w}명</div><div class="sub">남은 구슬 ${r.n - got.length}개</div></div>`;
+    h = ws.length ? winList(ws, `당첨 ${ws.length} / ${r.w}명`) : `<div class="card"><div class="h2">당첨 0 / ${r.w}명</div><div class="sub">아직 아무도 안 나왔어요</div></div>`;
   }
   const res = $('res'); if (res.dataset.h !== h){ res.dataset.h = h; res.innerHTML = h;
     if (done && confDone !== r.id){ confDone = r.id; if (now() < r.at + r.end + 6000 && (MODE !== 'player' || (mine && mine.win))) confetti(); }
